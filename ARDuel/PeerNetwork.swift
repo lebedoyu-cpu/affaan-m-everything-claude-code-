@@ -1,6 +1,6 @@
 import Foundation
 import GameCore
-import MultipeerConnectivity
+@preconcurrency import MultipeerConnectivity
 
 /// Serverless connection between nearby iPhones over Wi‑Fi / Bluetooth.
 @MainActor
