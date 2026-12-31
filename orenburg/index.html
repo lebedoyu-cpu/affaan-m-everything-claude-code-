@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Оренбург на колёсах</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Поездка по настоящим улицам Оренбурга прямо в браузере">
+<meta name="claude:search" content="Игра: 3D-поездка по улицам Оренбурга, такси, карта, день и ночь, погода">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body class="loading">
+<canvas id="view" aria-label="Город"></canvas>
+
+<section id="load" class="front">
+  <h1>Оренбург</h1>
+  <p id="tip">На карте можно выбрать место, и машина доедет туда сама.</p>
+  <div id="lace" role="progressbar" aria-label="Загрузка города" aria-valuemin="0" aria-valuemax="100"></div>
+  <p id="stage">Загружаем карту города</p>
+</section>
+
+<section id="start" class="front">
+  <h1>Оренбург</h1>
+  <p>Настоящие улицы, 70 тысяч домов и Урал между Европой и Азией.</p>
+  <button class="main" data-do="garage">Выбрать машину</button>
+  <button class="ghost" data-do="quick">Сразу поехать</button>
+  <small>Карта: © участники OpenStreetMap, Overture Maps Foundation</small>
+</section>
+
+<section id="garage" class="sheet">
+  <div class="row scroll" id="vehicles" role="radiogroup" aria-label="Транспорт"></div>
+  <div class="row between">
+    <div class="row" id="colors" role="radiogroup" aria-label="Цвет"></div>
+    <label class="plate"><input id="plate" maxlength="9" autocomplete="off" spellcheck="false" aria-label="Номер машины"><span>RUS</span></label>
+    <button class="main" data-do="drive">Поехать</button>
+  </div>
+  <p id="plate-note" role="status"></p>
+</section>
+
+<div id="hud">
+  <div id="street"><b>Оренбург</b><span></span></div>
+  <div id="job" class="card"><b></b><span></span><button data-do="cancel">Отменить</button></div>
+  <button id="mini" data-do="map" aria-label="Открыть карту"><canvas width="320" height="320"></canvas></button>
+  <div id="tools">
+    <button data-do="taxi">Такси</button>
+    <button data-do="camera">Камера</button>
+    <button data-do="settings">Настройки</button>
+  </div>
+  <div id="speed"><b>0</b><span>км/ч</span><i id="money">0 ₽</i></div>
+  <div id="toast" role="status"></div>
+  <div id="keys">W A S D или стрелки — ехать · Пробел — ручник · M — карта · T — такси · C — камера · H — сигнал</div>
+  <div id="pads">
+    <div><button data-key="left" aria-label="Влево">‹</button><button data-key="right" aria-label="Вправо">›</button></div>
+    <div><button data-key="down" class="brake">Тормоз</button><button data-key="up" class="gas">Газ</button></div>
+    <div class="lift"><button data-key="rise">Выше</button><button data-key="sink">Ниже</button></div>
+  </div>
+</div>
+
+<section id="map" class="over">
+  <canvas id="mapview"></canvas>
+  <header><h2>Куда едем?</h2><button data-do="close" class="ghost">Закрыть</button></header>
+  <div id="places" class="row scroll"></div>
+  <div id="go" class="card"><b></b><span></span>
+    <button class="main" data-do="auto">Довезти меня</button><button class="ghost" data-do="self">Поеду сам</button></div>
+</section>
+
+<section id="settings" class="over">
+  <div class="card">
+    <header><h2>Настройки</h2><button data-do="close" class="ghost">Закрыть</button></header>
+    <label>Время суток <output id="clock"></output><input type="range" id="hour" min="0" max="24" step="0.1"></label>
+    <fieldset id="weather"><legend>Погода</legend>
+      <button data-w="clear">Ясно</button><button data-w="snow">Снегопад</button><button data-w="rain">Дождь</button><button data-w="fog">Туман</button></fieldset>
+    <fieldset id="season"><legend>Время года</legend><button data-s="1">Зима</button><button data-s="0">Лето</button></fieldset>
+    <fieldset id="quality"><legend>Картинка</legend><button data-q="0">Быстрее</button><button data-q="1">Красивее</button></fieldset>
+    <fieldset id="sound"><legend>Звук</legend><button data-a="1">Включён</button><button data-a="0">Выключен</button></fieldset>
+    <button class="ghost" data-do="garage">Сменить машину</button>
+    <button class="ghost" data-do="rescue">Вернуть машину на дорогу</button>
+  </div>
+</section>
+<script type="module" src="./game.js"></script>
+</body>
+</html>
