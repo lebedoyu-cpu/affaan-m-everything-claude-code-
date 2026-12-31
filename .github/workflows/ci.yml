@@ -1,5 +1,7 @@
 name: CI
-on: push
+on:
+  push:
+    paths-ignore: ['orenburg/**', '**.md']
 permissions:
   contents: read
 concurrency:
@@ -49,6 +51,13 @@ jobs:
             xcrun simctl launch --terminate-running-process "$device" com.example.arduel -demo "$screen"
             sleep 5
             xcrun simctl io "$device" screenshot "shots/$screen.png"
+          done
+      - name: Print thumbnails to the log
+        if: always()
+        run: |
+          for f in shots/*.png; do
+            sips -s format jpeg -s formatOptions 60 -Z 760 "$f" --out thumb.jpg > /dev/null
+            echo "THUMB $(basename "$f" .png) $(base64 -i thumb.jpg | tr -d '\n')"
           done
       - uses: actions/upload-artifact@v4
         if: always()
