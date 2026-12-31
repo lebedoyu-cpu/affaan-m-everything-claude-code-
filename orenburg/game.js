@@ -197,11 +197,19 @@ function makeWeather() {
   return m;
 }
 
+function spark() {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  r.addColorStop(0, '#fff'); r.addColorStop(0.3, '#bbb'); r.addColorStop(1, '#000');
+  g.fillStyle = r; g.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+}
+
 function makeFireworks() {
   const N = 1600, p = new Float32Array(N * 3).fill(-999), c = new Float32Array(N * 3), v = new Float32Array(N * 3), life = new Float32Array(N), base = new Float32Array(N * 3);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  const m = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.6, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  const m = new THREE.Points(g, new THREE.PointsMaterial({ size: 3.4, map: spark(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   m.frustumCulled = false; scene.add(m);
   let next = 0, head = 0;
   return dt => {
