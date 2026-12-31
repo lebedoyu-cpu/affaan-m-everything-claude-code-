@@ -23,6 +23,7 @@ enum Skin {
     }
 
     /// Collects parts drawn in 2D and gives them depth.
+    @MainActor
     struct Sketch {
         let root = Entity()
         let center: SIMD2<Float>
@@ -30,7 +31,6 @@ enum Skin {
         /// Character fronts are drawn as seen by a viewer, whose right is the model's left.
         var mirrored = false
 
-        @MainActor
         func add(_ outline: [SIMD2<Float>], _ z: ClosedRange<Float>, _ tone: Tone, taper: Float = 1) {
             let points = outline.map { p -> SIMD2<Float> in
                 let d = (p - center) * scale
@@ -45,13 +45,11 @@ enum Skin {
             root.addChild(ModelEntity(mesh: resource, materials: [tone.material]))
         }
 
-        @MainActor
         func box(_ x: ClosedRange<Float>, _ y: ClosedRange<Float>, _ z: ClosedRange<Float>, _ tone: Tone) {
             add([[x.lowerBound, y.lowerBound], [x.upperBound, y.lowerBound],
                  [x.upperBound, y.upperBound], [x.lowerBound, y.upperBound]], z, tone)
         }
 
-        @MainActor
         func disc(_ c: SIMD2<Float>, _ radius: Float, _ z: ClosedRange<Float>, _ tone: Tone) {
             add((0..<20).map { i in
                 let a = Float(i) / 20 * 2 * .pi
