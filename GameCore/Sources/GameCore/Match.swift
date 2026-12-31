@@ -13,15 +13,25 @@ public enum MatchPhase: String, Codable, Sendable {
 public struct PlayerState: Codable, Equatable, Identifiable, Sendable {
     public let id: PlayerID
     public var name: String
-    public var health = MatchRules.maxHealth
-    public var kills = 0
-    public var deaths = 0
-    public var isSynced = false
+    public var health: Int
+    public var kills: Int
+    public var deaths: Int
+    public var isSynced: Bool
     public var isShielded = false
     /// Seconds until respawn, 0 while alive.
     public var respawnIn: TimeInterval = 0
 
     public var isAlive: Bool { health > 0 }
+
+    public init(id: PlayerID, name: String, health: Int = MatchRules.maxHealth, kills: Int = 0, deaths: Int = 0,
+                isSynced: Bool = false) {
+        self.id = id
+        self.name = name
+        self.health = health
+        self.kills = kills
+        self.deaths = deaths
+        self.isSynced = isSynced
+    }
 }
 
 /// What the host broadcasts. Times are relative, so phones need no common clock.
