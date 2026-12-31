@@ -24,14 +24,31 @@ final class GameModel {
     private(set) var lastHitWasHeadshot = false
     /// Radians clockwise from straight ahead towards whoever hit us last.
     private(set) var damageBearing: Float = 0
-    private(set) var killFeed: [String] = []
+    private(set) var killFeed: [KillEntry] = []
+    /// Short message about our own kill.
+    private(set) var banner: String?
+    private(set) var killerName: String?
+    /// Name of the shielded player in the crosshair: shots at them are wasted.
+    private(set) var shieldedTarget: String?
+    private(set) var matchLength: TimeInterval = 0
     private(set) var ar: ARController?
-    var errorMessage: String?
+    var problem: Problem?
+
+    struct KillEntry: Identifiable {
+        let id = UUID()
+        let text: String
+    }
+
+    enum Problem {
+        case cameraDenied
+        case other(String)
+    }
 
     let myID = PlayerID()
 
     var me: PlayerState? { match.player(myID) }
     var currentWeapon: WeaponState { arsenal[weapon] ?? WeaponState(weapon) }
+    var isPractice: Bool { droneID != nil }
     var canStart: Bool { isHost && match.canStart }
 
     private static var fullArsenal: [Weapon: WeaponState] {
@@ -53,11 +70,17 @@ final class GameModel {
     @ObservationIgnored private var lastTick: TimeInterval = 0
     @ObservationIgnored private var nextPoseAt: TimeInterval = 0
     @ObservationIgnored private var nextStateAt: TimeInterval = 0
-    @ObservationIgnored private var droneID: PlayerID?
+    @ObservationIgnored private var bannerEndsAt: TimeInterval = 0
+    private var droneID: PlayerID?
     @ObservationIgnored private var nextDroneShotAt: TimeInterval = 0
     @ObservationIgnored private let effects = Effects()
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    /// 0…1 while the current weapon reloads.
+    var reloadProgress: Double? {
+        currentWeapon.reloadEndsAt.map { min(max(1 - ($0 - now) / weapon.reloadTime, 0), 1) }
+    }
 
     // MARK: Menu and room
 
@@ -119,6 +142,10 @@ final class GameModel {
         remotes = [:]
         rooms = []
         killFeed = []
+        banner = nil
+        killerName = nil
+        shieldedTarget = nil
+        matchLength = 0
         match = MatchState()
         isHost = false
         isSynced = false
@@ -129,13 +156,13 @@ final class GameModel {
     }
 
     private func checkSupport() -> Bool {
-        if !ARController.isSupported { errorMessage = "Этот iPhone не поддерживает AR." }
+        if !ARController.isSupported { problem = .other("Этот iPhone не поддерживает AR.") }
         return ARController.isSupported
     }
 
     private func fail(_ message: String) {
         leave()
-        errorMessage = message
+        problem = .other(message)
     }
 
     // MARK: Network
@@ -191,7 +218,7 @@ final class GameModel {
             guard let id = peers[peer] else { return }
             remotes[id] = Remote(shown: remotes[id]?.shown ?? pose, latest: pose, receivedAt: now)
         case .shot(let weapon, let from, let to):
-            ar?.showTracer(from: from, to: to)
+            ar?.showShot(weapon, from: from, to: to)
             effects.shot(weapon, isMine: false)
         case .synced:
             guard let id = peers[peer] else { return }
@@ -237,6 +264,7 @@ final class GameModel {
     // MARK: State and events (everyone)
 
     private func apply(_ state: MatchState) {
+        if state.phase == .playing { matchLength = MatchRules.duration - state.timeLeft }
         match = state
         if state.phase == .syncing, ar == nil { startAR() }
     }
@@ -256,10 +284,14 @@ final class GameModel {
                 }
                 effects.hitTaken()
             }
-        case .kill(let shooter, let target, _):
+        case .kill(let shooter, let target, let headshot):
             let names = [shooter, target].map { match.player($0)?.name ?? "?" }
-            killFeed = Array((killFeed + ["\(names[0]) → \(names[1])"]).suffix(4))
-            if target == myID { isTriggerHeld = false }
+            addToFeed("\(names[0]) → \(names[1])")
+            if shooter == myID { show(banner: (headshot ? "В голову: " : "Убийство: ") + names[1]) }
+            if target == myID {
+                killerName = names[0]
+                isTriggerHeld = false
+            }
         case .respawn(let player):
             if player == myID { arsenal = Self.fullArsenal }
         case .phase(let phase):
@@ -271,6 +303,20 @@ final class GameModel {
         }
     }
 
+    // Names are never declined or given a gender: "A → B", not "A killed B".
+    private func addToFeed(_ text: String) {
+        let entry = KillEntry(text: text)
+        killFeed = Array((killFeed + [entry]).suffix(3))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            self?.killFeed.removeAll { $0.id == entry.id }
+        }
+    }
+
+    private func show(banner text: String) {
+        banner = text
+        bannerEndsAt = now + 1.5
+    }
+
     // MARK: AR
 
     private func startAR() {
@@ -280,7 +326,13 @@ final class GameModel {
             self?.network?.send(.arCollaboration(data), reliably: critical)
         }
         ar.onTrackingHint = { [weak self] in self?.trackingHint = $0 }
-        ar.onFailure = { [weak self] in self?.fail($0) }
+        ar.onFailure = { [weak self] failure in
+            self?.leave()
+            switch failure {
+            case .cameraDenied: self?.problem = .cameraDenied
+            case .other(let message): self?.problem = .other(message)
+            }
+        }
         ar.onArenaReady = { [weak self] in
             guard let self else { return }
             self.isSynced = true
@@ -326,11 +378,17 @@ final class GameModel {
             let shown = remote.shown.approaching(remote.latest, fraction: elapsed * 15)
             remotes[id]?.shown = shown
             if isTargetable(id, remote, now: now) {
-                ar?.showAvatar(id, pose: shown, shape: shape(of: id))
+                ar?.showAvatar(id, pose: shown, shape: shape(of: id),
+                               isShielded: match.player(id)?.isShielded == true)
             } else {
                 ar?.hideAvatar(id)
             }
         }
+        if banner != nil, now >= bannerEndsAt { banner = nil }
+        let isFighting = match.phase == .playing && me?.isAlive == true
+        ar?.holdGun(isFighting ? weapon : nil)
+        let shielded = isFighting ? findShieldedTarget() : nil
+        if shielded != shieldedTarget { shieldedTarget = shielded }
         if isTriggerHeld, weapon.isAutomatic { fire() }
     }
 
@@ -359,6 +417,16 @@ final class GameModel {
 
     func reload() { arsenal[weapon]?.reload(now: now) }
 
+    private func findShieldedTarget() -> String? {
+        // Costs nothing outside the two seconds after somebody respawns.
+        let shielded = match.players.filter { $0.isShielded && $0.isAlive && $0.id != myID }
+        guard !shielded.isEmpty, let pose = ar?.localPose,
+              let ray = Ray(origin: pose.position, direction: pose.forward) else { return nil }
+        return shielded.first { player in
+            remotes[player.id].map { shape(of: player.id).hit(by: ray, pose: $0.shown) != nil } ?? false
+        }?.name
+    }
+
     private func fire() {
         guard match.phase == .playing, me?.isAlive == true, let ar, let pose = ar.localPose,
               let ray = Ray(origin: pose.position, direction: pose.forward),
@@ -374,9 +442,11 @@ final class GameModel {
         }
 
         let end = ray.point(at: best?.hit.distance ?? wall ?? 15)
-        // From slightly below the lens, otherwise the beam is seen end-on.
-        let muzzle = pose.position + pose.forward * 0.2 - Vec3(0, 0.08, 0)
-        ar.showTracer(from: muzzle, to: end)
+        // From the barrel of the gun held at the lower right.
+        let right = pose.heading.map { Vec3(-$0.z, 0, $0.x) } ?? .zero
+        let muzzle = pose.position + pose.forward * 0.45 + right * 0.07 - Vec3(0, 0.1, 0)
+        ar.showShot(weapon, from: muzzle, to: end)
+        ar.recoil(weapon)
         network?.send(.shot(weapon: weapon, from: muzzle, to: end), reliably: false)
         effects.shot(weapon, isMine: true)
 
@@ -407,10 +477,64 @@ final class GameModel {
         guard now >= nextDroneShotAt else { return }
         nextDroneShotAt = now + 1.4
         let hits = Float.random(in: 0..<1) < 0.35
-        ar?.showTracer(from: position, to: target + (hits ? .zero : Vec3(0.5, 0.3, 0.5)))
+        ar?.showShot(.blaster, from: position, to: target + (hits ? .zero : Vec3(0.5, 0.3, 0.5)))
         effects.shot(.blaster, isMine: false)
         if hits {
             runEngine { $0.claimHit(shooter: droneID, target: myID, weapon: .blaster, headshot: false, now: $1) }
         }
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+extension GameModel {
+    /// Fills the model with sample data so a screen can be shown without AR or other phones.
+    func showDemo(_ screen: String) {
+        let rival = PlayerState(id: PlayerID(), name: "Макс", kills: 3, deaths: 4, isSynced: true)
+        var mine = PlayerState(id: myID, name: "Алекс", health: 72, kills: 4, deaths: 3, isSynced: true)
+        mode = .room
+        isHost = true
+        match.timeLeft = 192
+        switch screen {
+        case "browser":
+            rooms = ["Алекс", "Денис"].map { MCPeerID(displayName: $0) }
+            mode = .browsing
+            return
+        case "lobby": match.phase = .lobby
+        case "sync": match.phase = .syncing
+        case "countdown":
+            match.phase = .countdown
+            match.timeLeft = 3
+        case "hud":
+            match.phase = .playing
+            addToFeed("Алекс → Макс")
+        case "damage":
+            match.phase = .playing
+            mine.health = 24
+            damageBearing = .pi / 2
+            arsenal[.blaster] = WeaponState(.blaster)
+            _ = arsenal[.blaster]?.fire(now: now)
+            reload()
+            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.hitsTaken += 1 }
+            }
+        case "dead":
+            match.phase = .playing
+            mine.health = 0
+            mine.respawnIn = 4
+            killerName = "Макс"
+        case "results":
+            match.phase = .finished
+            matchLength = 266
+        case "error":
+            mode = .menu
+            problem = .cameraDenied
+            return
+        default:
+            mode = .menu
+            return
+        }
+        match.players = [mine, rival]
+        if match.phase != .lobby { ar = ARController(placesArena: true) }
+    }
+}
+#endif

@@ -196,3 +196,36 @@ final class PacketTests: XCTestCase {
         XCTAssertFalse(long.isEmpty)
     }
 }
+
+final class SolidTests: XCTestCase {
+    /// Positive only when every face points outwards.
+    func volume(_ s: Solid) -> Float {
+        stride(from: 0, to: s.indices.count, by: 3).reduce(0) { sum, i in
+            let a = s.positions[Int(s.indices[i])], b = s.positions[Int(s.indices[i + 1])], c = s.positions[Int(s.indices[i + 2])]
+            let cross = Vec3(b.y * c.z - b.z * c.y, b.z * c.x - b.x * c.z, b.x * c.y - b.y * c.x)
+            return sum + a.dotted(cross) / 6
+        }
+    }
+    let square: [SIMD2<Float>] = [[0, 0], [2, 0], [2, 3], [0, 3]]
+
+    func testVolumeForBothWindings() {
+        XCTAssertEqual(volume(Solid(outline: square, z: -1...1)), 12, accuracy: 1e-3)
+        XCTAssertEqual(volume(Solid(outline: square.reversed(), z: -1...1)), 12, accuracy: 1e-3)
+    }
+
+    func testTaper() {
+        // Frustum: h/3 * (A1 + A2 + sqrt(A1 * A2))
+        XCTAssertEqual(volume(Solid(outline: square, z: 0...3, taper: 0.5)), 6 + 1.5 + 3, accuracy: 1e-3)
+    }
+
+    func testNormalsPointOutwards() {
+        let s = Solid(outline: square, z: -1...1)
+        let center = Vec3(1, 1.5, 0)
+        for (p, n) in zip(s.positions, s.normals) {
+            XCTAssertGreaterThan((p - center).dotted(n), 0)
+            XCTAssertEqual(n.magnitude, 1, accuracy: 1e-4)
+        }
+    }
+
+    func testDegenerateOutlineIsEmpty() { XCTAssertTrue(Solid(outline: [[0, 0]], z: 0...1).indices.isEmpty) }
+}

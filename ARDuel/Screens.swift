@@ -1,28 +1,41 @@
 import GameCore
-import RealityKit
 import SwiftUI
-
-// PLACEHOLDER interface: plain system controls until the visual design is approved.
-// Screens only read GameModel, so restyling does not touch game logic.
 
 struct RootView: View {
     @Environment(GameModel.self) private var game
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        @Bindable var game = game
-        Group {
+        ZStack {
+            Color.ground.ignoresSafeArea()
             switch game.mode {
             case .menu: MenuView()
             case .browsing, .joining: BrowserView()
             case .room:
                 if let ar = game.ar { BattleView(ar: ar) } else { LobbyView() }
             }
+            if let problem = game.problem { dialog(for: problem) }
         }
-        .alert("Ошибка", isPresented: Binding(get: { game.errorMessage != nil },
-                                              set: { if !$0 { game.errorMessage = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(game.errorMessage ?? "")
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private func dialog(for problem: GameModel.Problem) -> some View {
+        switch problem {
+        case .cameraDenied:
+            GameDialog(title: "Нет доступа к камере",
+                       message: "Без камеры игра не видит комнату и соперников. Включите доступ в Настройках.") {
+                Button("Открыть Настройки") {
+                    game.problem = nil
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                .buttonStyle(.game(.main))
+                Button("Закрыть") { game.problem = nil }.buttonStyle(.game(.plain))
+            }
+        case .other(let message):
+            GameDialog(title: "Не получилось", message: message) {
+                Button("Закрыть") { game.problem = nil }.buttonStyle(.game(.main))
+            }
         }
     }
 }
@@ -32,16 +45,55 @@ struct MenuView: View {
     @AppStorage("playerName") private var name = ""
 
     var body: some View {
-        Form {
-            Section("Имя") { TextField("Игрок", text: $name) }
-            Section {
-                Button("Создать игру") { game.hostRoom(name: name) }
-                Button("Найти игру") { game.browseRooms(name: name) }
-                Button("Тренировка с дроном") { game.practice(name: name) }
-            } footer: {
-                Text("Играйте на открытом месте и следите за тем, что вокруг: людьми, мебелью, ступенями, дорогой.")
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            Image("Armor").resizable().scaledToFit()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+                .accessibilityHidden(true)
+            Text("AR Duel").font(.game(52, .bold)).accessibilityAddTraits(.isHeader)
+            Text("Имя в игре").font(.game(15)).foregroundStyle(Color.inkDim)
+            TextField("Имя в игре", text: $name, prompt: Text("Игрок").foregroundStyle(Color.inkDim))
+                .font(.game(18))
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .padding(.horizontal, 14)
+                .frame(height: 50)
+                .background(Color.panel, in: RoundedRectangle(cornerRadius: 4))
+                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.rule) }
+                .padding(.bottom, 8)
+            Button("Создать игру") { game.hostRoom(name: name) }.buttonStyle(.game(.main))
+            Button("Найти игру") { game.browseRooms(name: name) }.buttonStyle(.game(.plain))
+            Button("Тренировка с дроном") { game.practice(name: name) }.buttonStyle(.game(.plain))
         }
+        .foregroundStyle(Color.ink)
+        .padding(20)
+    }
+}
+
+/// Title, scrolling content and buttons pinned to the bottom.
+private struct PageLayout<Content: View, Footer: View>: View {
+    let title: String
+    let subtitle: String
+    @ViewBuilder let content: Content
+    @ViewBuilder let footer: Footer
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(.game(34, .bold)).accessibilityAddTraits(.isHeader)
+                    Text(subtitle).font(.game(17)).foregroundStyle(Color.inkDim).padding(.top, 6).padding(.bottom, 24)
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 24)
+            }
+            footer
+        }
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
     }
 }
 
@@ -49,18 +101,24 @@ struct BrowserView: View {
     @Environment(GameModel.self) private var game
 
     var body: some View {
-        List {
-            Section("Комнаты рядом") {
-                if game.mode == .joining {
-                    ProgressView("Подключение…")
-                } else if game.rooms.isEmpty {
-                    ProgressView("Поиск…")
+        PageLayout(title: "Игры рядом",
+                   subtitle: game.mode == .joining ? "Подключаемся…" : "Ищем по Wi-Fi и Bluetooth.") {
+            ForEach(Array(game.rooms.enumerated()), id: \.element) { index, room in
+                HStack {
+                    Text(room.displayName).font(.game(20, .semibold)).lineLimit(1)
+                    Spacer()
+                    Button("Войти") { game.join(room) }
+                        .buttonStyle(.game(index == 0 ? .main : .plain))
+                        .frame(width: 96)
+                        .disabled(game.mode == .joining)
                 }
-                ForEach(game.rooms, id: \.self) { room in
-                    Button(room.displayName) { game.join(room) }.disabled(game.mode == .joining)
-                }
+                .frame(minHeight: 76)
+                .overlay(alignment: .bottom) { Color.rule.frame(height: 1) }
             }
-            Button("Назад", role: .cancel) { game.leave() }
+            Text("Не видно друга? Включите у обоих Wi-Fi и Bluetooth и разрешите приложению доступ к локальной сети.")
+                .font(.game(17)).foregroundStyle(Color.inkDim).padding(.top, 28)
+        } footer: {
+            Button("Назад") { game.leave() }.buttonStyle(.game(.text))
         }
     }
 }
@@ -68,165 +126,35 @@ struct BrowserView: View {
 struct LobbyView: View {
     @Environment(GameModel.self) private var game
 
+    private var hostName: String { game.match.players.first?.name ?? "" }
+    private var count: Int { game.match.players.count }
+
     var body: some View {
-        List {
-            Section("Игроки (\(game.match.players.count)/\(MatchRules.maxPlayers))") {
-                ForEach(game.match.players) { Text($0.name) }
+        PageLayout(title: hostName.isEmpty ? "Входим…" : "Комната: \(hostName)",
+                   subtitle: game.isHost ? "Открыта для игроков рядом. Мест занято: \(count) из \(MatchRules.maxPlayers)."
+                                         : "Вы в игре. Матч начнёт хост.") {
+            // The host is always the first to be added.
+            ForEach(Array(game.match.players.enumerated()), id: \.element.id) { index, player in
+                InfoRow(title: player.name,
+                        value: index == 0 ? "Хост" : player.id == game.myID ? "Вы" : "На связи")
             }
+            ForEach(count..<max(count, MatchRules.maxPlayers), id: \.self) { _ in
+                InfoRow(title: "Свободно", titleColor: .inkDim)
+            }
+            VStack(spacing: 0) {
+                InfoRow(title: "Время матча", value: "\(Int(MatchRules.duration / 60)) минут", titleColor: .inkDim, valueColor: .ink)
+                InfoRow(title: "Победа", value: "\(MatchRules.killLimit) убийств", titleColor: .inkDim, valueColor: .ink)
+                InfoRow(title: "Возрождение", value: "\(Int(MatchRules.respawnDelay)) секунд", titleColor: .inkDim, valueColor: .ink)
+            }
+            .padding(.top, 28)
+            Text("Освободите место").font(.game(20, .bold)).padding(.top, 28)
+            Text("Играйте подальше от лестниц, стекла и дороги. Смотрите под ноги, а не только в экран.")
+                .font(.game(17)).foregroundStyle(Color.inkSoft).padding(.top, 4)
+        } footer: {
             if game.isHost {
-                Button("Все в сборе") { game.beginSync() }
-                    .disabled(game.match.players.count < MatchRules.minPlayers)
-            } else {
-                Text("Ждём хоста")
+                Button("Все в сборе") { game.beginSync() }.buttonStyle(.game(.main)).disabled(count < MatchRules.minPlayers)
             }
-            Button("Выйти", role: .destructive) { game.leave() }
-        }
-    }
-}
-
-struct BattleView: View {
-    @Environment(GameModel.self) private var game
-    let ar: ARController
-
-    var body: some View {
-        ZStack {
-            ARContainer(ar: ar).ignoresSafeArea()
-            VStack {
-                HStack {
-                    Button("Выйти") { game.leave() }.buttonStyle(.bordered)
-                    Spacer()
-                    if let hint = game.trackingHint { Text(hint).font(.footnote).padding(6).background(.regularMaterial) }
-                }
-                Spacer()
-            }
-            .padding()
-            switch game.match.phase {
-            case .lobby, .syncing: SyncPanel()
-            case .countdown:
-                Text("\(Int(game.match.timeLeft.rounded(.up)))").font(.largeTitle).padding().background(.regularMaterial)
-            case .playing: HUDView()
-            case .finished: ResultsPanel()
-            }
-        }
-    }
-}
-
-struct SyncPanel: View {
-    @Environment(GameModel.self) private var game
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Text("Встаньте рядом и медленно водите телефонами по одному и тому же месту с предметами.")
-            ForEach(game.match.players) { player in
-                Label(player.name, systemImage: player.isSynced ? "checkmark.circle.fill" : "circle.dotted")
-            }
-            if game.isHost {
-                Button("В бой") { game.startMatch() }.buttonStyle(.borderedProminent).disabled(!game.canStart)
-            } else if game.isSynced {
-                Text("Готово, ждём хоста")
-            }
-        }
-        .padding()
-        .frame(maxWidth: .infinity)
-        .background(alignment: .bottom) { Color.clear.background(.regularMaterial).frame(height: 260).ignoresSafeArea() }
-    }
-}
-
-struct HUDView: View {
-    @Environment(GameModel.self) private var game
-    @State private var showsHit = false
-    @State private var showsDamage = false
-
-    var body: some View {
-        ZStack {
-            Image(systemName: showsHit ? "xmark" : "plus")
-                .foregroundStyle(showsHit && game.lastHitWasHeadshot ? .red : .white)
-            if showsDamage {
-                Image(systemName: "arrow.up").font(.largeTitle).foregroundStyle(.red)
-                    .offset(y: -110)
-                    .rotationEffect(.radians(Double(game.damageBearing)))
-            }
-            VStack {
-                Text(Duration.seconds(game.match.timeLeft), format: .time(pattern: .minuteSecond))
-                    .monospacedDigit()
-                Text(game.match.ranking.map { "\($0.name) \($0.kills)" }.joined(separator: "   "))
-                ForEach(Array(game.killFeed.enumerated()), id: \.offset) { Text($0.element).font(.caption) }
-                Spacer()
-                if let me = game.me { controls(me) }
-            }
-            .padding(.top, 44)
-            .padding()
-        }
-        .onChange(of: game.hitsLanded) { showsHit = true }
-        .onChange(of: game.hitsTaken) { showsDamage = true }
-        .task(id: game.hitsLanded) { await hide($showsHit, after: .milliseconds(150)) }
-        .task(id: game.hitsTaken) { await hide($showsDamage, after: .seconds(1)) }
-    }
-
-    @ViewBuilder
-    private func controls(_ me: PlayerState) -> some View {
-        if me.isAlive {
-            VStack {
-                if me.isShielded { Text("Щит") }
-                ProgressView("Здоровье \(me.health)", value: Double(me.health), total: Double(MatchRules.maxHealth))
-                Picker("Оружие", selection: Binding(get: { game.weapon }, set: { game.select($0) })) {
-                    ForEach(Weapon.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                HStack {
-                    Button(game.currentWeapon.isReloading ? "Зарядка…" : "Перезарядить") { game.reload() }
-                    Spacer()
-                    Text("\(game.currentWeapon.ammo)/\(game.weapon.magazine)").monospacedDigit()
-                    Spacer()
-                    Text("ОГОНЬ").padding(28).background(.red, in: Circle()).foregroundStyle(.white)
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { _ in game.pressTrigger() }
-                            .onEnded { _ in game.releaseTrigger() })
-                        .accessibilityAddTraits(.isButton)
-                }
-            }
-            .padding()
-            .background(.regularMaterial)
-            .onDisappear { game.releaseTrigger() }
-        } else {
-            Text("Возрождение через \(Int(me.respawnIn.rounded(.up)))").padding().background(.regularMaterial)
-        }
-    }
-
-    private func hide(_ flag: Binding<Bool>, after delay: Duration) async {
-        guard (try? await Task.sleep(for: delay)) != nil else { return }
-        flag.wrappedValue = false
-    }
-}
-
-struct ResultsPanel: View {
-    @Environment(GameModel.self) private var game
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Text(game.match.winner.map { "Победитель: \($0.name)" } ?? "Ничья").font(.title)
-            ForEach(game.match.ranking) { Text("\($0.name)  \($0.kills) / \($0.deaths)") }
-            if game.isHost { Button("Реванш") { game.startMatch() }.disabled(!game.canStart) }
-        }
-        .padding()
-        .background(.regularMaterial)
-    }
-}
-
-struct ARContainer: UIViewRepresentable {
-    let ar: ARController
-
-    func makeUIView(context: Context) -> ARView { ar.view }
-    func updateUIView(_ view: ARView, context: Context) {}
-}
-
-extension Weapon {
-    var title: String {
-        switch self {
-        case .blaster: return "Бластер"
-        case .rifle: return "Автомат"
-        case .railgun: return "Рельса"
+            Button("Выйти") { game.leave() }.buttonStyle(.game(.text))
         }
     }
 }

@@ -22,3 +22,29 @@ jobs:
         run: >
           xcodebuild build -project ARDuel.xcodeproj -scheme ARDuel
           -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+  screenshots:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for simulator
+        run: >
+          xcodebuild build -quiet -project ARDuel.xcodeproj -scheme ARDuel -derivedDataPath build
+          -destination 'generic/platform=iOS Simulator' ONLY_ACTIVE_ARCH=YES ARCHS=arm64
+      - name: Capture every screen
+        run: |
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone 16"))][0].udid')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/ARDuel.app
+          mkdir shots
+          for screen in menu browser lobby sync countdown hud damage dead results error models; do
+            xcrun simctl launch --terminate-running-process "$device" com.example.arduel -demo "$screen"
+            sleep 6
+            xcrun simctl io "$device" screenshot "shots/$screen.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7
