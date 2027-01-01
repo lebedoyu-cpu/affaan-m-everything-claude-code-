@@ -7,7 +7,7 @@ const WHITE = col('#ece7da'), DARK = col('#3b3632'), FRAME = [col('#e9e7e1'), co
 const DOORS = ['#5a3826', '#43302a', '#2f4038', '#6b4a2e'].map(col), TIN = col('#8e959a');
 export const SIGNS = ['КНИГИ', 'АПТЕКА', 'КАФЕ', 'ЦВЕТЫ', 'ПРОДУКТЫ', 'ПЕКАРНЯ', 'ОБУВЬ', 'СУВЕНИРЫ', 'КОФЕЙНЯ', 'ОПТИКА', 'ОДЕЖДА', 'ПОДАРКИ', 'СТОЛОВАЯ', 'ЧАСЫ', 'ПУХОВЫЕ ПЛАТКИ', 'МУЗЕЙ', 'РЫНОК', 'РЕСТОРАН', 'МЯСО', 'ПИЦЦА'];
 const ROWS = 16;
-const KINDS = ['plaster', 'brick', 'trim', 'stone', 'wood', 'boards', 'metal', 'glass', 'sign'];
+const KINDS = ['plaster', 'brick', 'trim', 'stone', 'wood', 'boards', 'metal', 'glass', 'curtain', 'sign'];
 
 /** Window size, spacing, storey heights and ornament of each style. */
 const STYLE = {
@@ -49,7 +49,7 @@ export class Detail {
     for (const k of KINDS) {
       if (!this[k].i.length) continue;
       const m = new THREE.Mesh(this[k].geometry(), mats[k]);
-      m.castShadow = k !== 'glass' && k !== 'sign'; m.receiveShadow = true;
+      m.castShadow = k !== 'glass' && k !== 'curtain' && k !== 'sign'; m.receiveShadow = true;
       g.add(m);
     }
     return g;
@@ -378,31 +378,34 @@ export function buildFacade(d, b, spec, seed, near, street) {
   roof(d, walls, h, spec, rnd, wallC, skin);
 }
 
-/** Food hall pavilion: glass from floor to roof between dark metal posts, a lit belt with signs, a wide flat roof. */
+/** Food hall pavilion after photos of the real one: dark mirror glass from ground to roof, thin black joints, a railing on the roof. */
 function pavilion(d, walls, spec, rnd, fronts) {
-  const h = spec.height || 9, mid = h * 0.5, metal = col(spec.wall), light = col(spec.trim || '#dfe5e8'), wood = col('#a9784a');
+  const h = spec.height || 9, black = col('#1d2124'), rows = 5, top = h - 0.45;
+  const words = ['КАФЕ', 'РЕСТОРАН', 'ЦВЕТЫ', 'КОФЕЙНЯ', 'ПЕКАРНЯ', 'ПИЦЦА', 'МЯСО', 'ПРОДУКТЫ'];
   walls.forEach((w, wi) => {
-    const n = Math.max(1, Math.round(w.l / 2.6)), bay = w.l / n, door = n >> 1;
-    w.flat(d.stone, 0, w.l, 0, 0.25, 0, col('#8f8f8b'));
-    for (const [f, y0, y1] of [[0, 0.25, mid - 0.55], [1, mid + 0.35, h - 0.9]]) for (let i = 0; i < n; i++) {
-      const a = bay * i, e = a + bay, sd = Math.floor(rnd() * 1000) / 1000;
-      if (bay > 1.2 && f && (i + wi) % 5 === 4) { for (let q = a; q < e - 0.02; q += 0.2) w.box(d.boards, q, q + 0.16, y0, y1, -0.05, 0.02, wood, false); }
-      else w.flat(d.glass, a, e, y0, y1, -0.08, WHITE, [[0, 0, sd, 3], [1, 0, sd, 3], [1, 1, sd, 3], [0, 1, sd, 3]]);
-      w.box(d.metal, a - 0.05, a + 0.05, y0, y1, -0.1, 0.06, metal);
-      if (!f && i === door && n > 2) { for (const u of [a + bay / 2 - 1, a + bay / 2, a + bay / 2 + 1]) w.box(d.metal, u - 0.04, u + 0.04, y0, 2.6, -0.08, 0.03, light); w.box(d.metal, a + bay / 2 - 1.04, a + bay / 2 + 1.04, 2.55, 2.68, -0.08, 0.03, light); w.box(d.metal, a - 0.2, e + 0.2, 3.0, 3.14, 0, 1.6, metal); }
-      else if (!f) w.box(d.metal, a, e, 2.9, 2.97, -0.1, 0.02, metal, false);
+    const n = Math.max(1, Math.round(w.l / 1.45)), bay = w.l / n, door = n >> 1, blind = wi % 4 === 1;
+    w.flat(d.stone, 0, w.l, 0, 0.15, 0, col('#77787a'));
+    for (let i = 0; i < n; i += 3) { // rooms are wider than panes
+      const a = bay * i, e = Math.min(w.l, a + bay * 3), sd = Math.floor(rnd() * 1000) / 1000;
+      for (const [y0, y1] of [[0.15, h * 0.48], [h * 0.48, top]]) w.flat(d.curtain, a, e, y0, y1, 0, WHITE, [[0, 0, sd, 3], [1, 0, sd, 3], [1, 1, sd, 3], [0, 1, sd, 3]]);
     }
-    w.box(d.metal, w.l - 0.1, w.l, 0.25, h - 0.9, -0.1, 0.06, metal);
-    w.box(d.metal, 0, w.l, mid - 0.55, mid + 0.35, -0.1, 0.12, metal);
-    w.box(d.trim, 0, w.l, mid - 0.58, mid - 0.53, 0, 0.15, light, false);
-    w.moulding(d.metal, [[0, h - 0.95], [0.9, h - 0.8], [1.0, h - 0.75], [1.0, h - 0.3], [0, h]], metal);
-    if (w.l > 8) {
-      const id = Math.max(0, SIGNS.indexOf(wi % 2 ? ['КАФЕ', 'РЕСТОРАН', 'ЦВЕТЫ', 'КОФЕЙНЯ', 'ПЕКАРНЯ'][Math.floor(rnd() * 5)] : spec.sign)), sw = 3.6, sh = sw / 4, c = w.l / 2, y = mid - 0.55, v0 = 1 - (Math.floor(id / 2) + 1) / ROWS, q0 = (id % 2) / 2;
-      w.box(d.metal, c - sw / 2, c + sw / 2, y, y + sh, 0.1, 0.24, DARK);
-      d.sign.quad([w.at(c - sw / 2, y, 0.25), w.at(c + sw / 2, y, 0.25), w.at(c + sw / 2, y + sh, 0.25), w.at(c - sw / 2, y + sh, 0.25)], [w.nx, 0, w.nz], WHITE, [[q0, v0], [q0 + 0.5, v0], [q0 + 0.5, v0 + 1 / ROWS], [q0, v0 + 1 / ROWS]]);
+    for (let i = 0; i <= n; i++) w.box(d.metal, Math.max(0, bay * i - 0.022), Math.min(w.l, bay * i + 0.022), 0.15, top, 0, 0.035, black);
+    for (let k = 1; k < rows; k++) { const y = 0.15 + (top - 0.15) * k / rows; w.box(d.metal, 0, w.l, y - 0.018, y + 0.018, 0, 0.03, black, false); }
+    w.box(d.metal, 0, w.l, h * 0.48 - 0.12, h * 0.48 + 0.12, 0, 0.02, black, false);
+    w.moulding(d.metal, [[0, blind ? h - 1.5 : top], [0.14, blind ? h - 1.5 : top], [0.14, h], [-0.2, h]], black);
+    // Railing round the roof.
+    for (const y of [h + 0.45, h + 0.9]) w.box(d.metal, 0.2, w.l - 0.2, y - 0.025, y + 0.025, -0.25, -0.2, black);
+    for (let u = 0.2; u <= w.l - 0.1; u += (w.l - 0.4) / Math.max(1, Math.round(w.l / 2.5))) w.box(d.metal, u - 0.025, u + 0.025, h, h + 0.9, -0.25, -0.2, black);
+    if (w.l < 8) return;
+    const c = bay * (door + 0.5); // doors with a light frame
+    for (const u of [c - 1.1, c, c + 1.1]) w.box(d.metal, u - 0.05, u + 0.05, 0.15, 2.55, 0.02, 0.09, TIN);
+    w.box(d.metal, c - 1.15, c + 1.15, 2.5, 2.62, 0.02, 0.09, TIN);
+    for (const [k, at] of [[0, 0.2], [1, 0.5], [2, 0.8]]) {
+      const id = Math.max(0, SIGNS.indexOf(!k && spec.sign || words[Math.floor(rnd() * words.length)])), sw = 2.8, sh = sw / 4, u = w.l * at, y = h * 0.48 - sh / 2, v0 = 1 - (Math.floor(id / 2) + 1) / ROWS, q0 = (id % 2) / 2;
+      w.box(d.metal, u - sw / 2, u + sw / 2, y, y + sh, 0.04, 0.16, DARK);
+      d.sign.quad([w.at(u - sw / 2, y, 0.17), w.at(u + sw / 2, y, 0.17), w.at(u + sw / 2, y + sh, 0.17), w.at(u - sw / 2, y + sh, 0.17)], [w.nx, 0, w.nz], WHITE, [[q0, v0], [q0 + 0.5, v0], [q0 + 0.5, v0 + 1 / ROWS], [q0, v0 + 1 / ROWS]]);
+      w.flat(d.wood, u - 0.5, u + 0.5, 0.5, 2.4, 0.05, k % 2 ? col('#e3b21f') : col('#b3261e')); // posters on the glass
     }
   });
-  cap(d.metal, walls.map(w => [w.ax, w.az]), h, col(spec.roof || '#5c6165'));
-  const c = walls.reduce((s, w) => [s[0] + w.ax / walls.length, s[1] + w.az / walls.length], [0, 0]);
-  for (const [dx, dz] of [[-4, 2], [3, -3]]) { const u = walls[0], x = c[0] + u.tx * dx + u.nx * dz, z = c[1] + u.tz * dx + u.nz * dz; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, q = new Wall(x - Math.cos(a) - Math.sin(a) * 0.8 * -1, z - Math.sin(a) * 1 + Math.cos(a) * 0.8, x + Math.cos(a) + Math.sin(a) * 0.8, z + Math.sin(a) + Math.cos(a) * 0.8); q.box(d.metal, 0, q.l, h, h + 1.1, -1, 0, TIN, false); } }
+  cap(d.metal, walls.map(w => [w.ax, w.az]), h, col('#6b6f72'));
 }

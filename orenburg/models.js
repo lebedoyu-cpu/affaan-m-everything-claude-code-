@@ -421,37 +421,44 @@ export function furnitureGeometry() {
   return { lantern, lamp, bench };
 }
 
-/** Yard of «Город еды»: glass canopies between the pavilions, a fountain, gazebos, tables and strings of lights. */
+/** Yard of «Город еды» after photos: two rows of pavilions under one light gallery roof, yellow roof letters, thujas, a yellow crossing. */
 export function foodCity(city, scene, mats, street) {
-  const A = [4967.1, -6988.3], U = [-21.6, -23.5], V = [-23.6, 22.2], yaw = Math.atan2(-U[1], U[0]), P = (u, v) => [A[0] + U[0] * u + V[0] * v, A[1] + U[1] * u + V[1] * v];
-  const solid = [], lamp = [], wood = '#9a6b41', iron = '#3a3f43', stone = '#b9b2a6';
+  // Grid of the pavilions: u = −1…2 along the rows, v = 0…1 across.
+  const A = [4967.1, -6988.3], U = [-21.6, -23.5], V = [-23.6, 22.2], LU = Math.hypot(...U), yaw = Math.atan2(-U[1], U[0]), P = (u, v) => [A[0] + U[0] * u + V[0] * v, A[1] + U[1] * u + V[1] * v];
+  const solid = [], lamp = [], iron = '#23272a', yellow = '#f0b90f';
   const put = (list, u, v, parts) => { const [x, z] = P(u, v), M0 = at(x - A[0], 0, z - A[1], 0, yaw); for (const [g, m, c] of parts) list.push([g, M0.clone().multiply(m || new THREE.Matrix4()), c]); };
-  // Canopies over the alleys.
-  for (const [u, v, turn] of [[0.5, 0, 0], [1.5, 0, 0], [0.5, 1, 0], [1.5, 1, 0], [0, 0.5, 1], [1, 0.5, 1], [2, 0.5, 1], [0, -0.5, 1]]) {
-    const w = turn ? 14 : 7, l = turn ? 7 : 14;
-    put(solid, u, v, [[box(w, 0.12, l), at(0, 4.3, 0), '#aebcc2'], ...[-1, 1].flatMap(a => [-1, 0, 1].map(b => [box(0.14, 4.3, 0.14), turn ? at(b * (w / 2 - 0.5), 2.15, a * (l / 2 - 0.4)) : at(a * (w / 2 - 0.4), 2.15, b * (l / 2 - 0.5)), iron])),
-      ...[-2, -1, 0, 1, 2].map(k => [turn ? box(0.1, 0.2, l) : box(w, 0.2, 0.1), turn ? at(k * w / 5, 4.15, 0) : at(0, 4.15, k * l / 5), iron])]);
-    put(lamp, u, v, [-2, -1, 0, 1, 2].flatMap(k => [-1, 1].map(s => [new THREE.SphereGeometry(0.11, 8, 6), turn ? at(k * w / 5, 3.9, s * l / 4) : at(s * w / 4, 3.9, k * l / 5)])));
+  // Gallery between the rows.
+  const len = LU * 3 + 22, wide = 12.5;
+  put(solid, 0.5, 0.5, [[box(len, 0.3, wide), at(0, 9.9, 0), '#d2b584'], [box(len + 0.4, 0.5, 0.25), at(0, 9.8, wide / 2), iron], [box(len + 0.4, 0.5, 0.25), at(0, 9.8, -wide / 2), iron]]);
+  for (let i = 0; i <= 15; i++) { const x = -len / 2 + 0.3 + (len - 0.6) * i / 15; put(solid, 0.5, 0.5, [[box(0.18, 0.35, wide), at(x, 9.5, 0), iron], ...(i % 3 ? [] : [[box(0.25, 9.6, 0.25), at(x, 4.8, wide / 2 - 0.6), iron], [box(0.25, 9.6, 0.25), at(x, 4.8, 0.6 - wide / 2), iron]])]); put(lamp, 0.5, 0.5, [-3, 0, 3].map(z => [new THREE.SphereGeometry(0.13, 8, 6), at(x, 8.4 - Math.abs(z) * 0.1, z)])); }
+  put(solid, 0.5, 0.5, [[lathe([[2.8, 0], [2.9, 0.5], [2.6, 0.55], [2.4, 0.5], [2.3, 0.3], [0.5, 0.3], [0.4, 1.5], [1.3, 1.8], [1.35, 1.92], [0.3, 1.85], [0.2, 2.6], [0, 2.7]], 32), at(0, 0, 0), '#b9b2a6'], [cyl(2.35, 0.05, 32), at(0, 0.34, 0), '#9fb9c6']]);
+  // Yellow tables in the gallery and along the fronts, thujas by the glass.
+  const table = (u, v) => put(solid, u, v, [[cyl(0.45, 0.05, 14), at(0, 0.76, 0), yellow], [cyl(0.05, 0.75, 6), at(0, 0.38, 0), iron], ...[0, 1, 2, 3].map(i => [cyl(0.19, 0.46, 10), at(Math.cos(i * 1.571) * 0.85, 0.23, Math.sin(i * 1.571) * 0.85), yellow])]);
+  for (let i = 0; i < 12; i++) if (i < 5 || i > 6) { table(-1.2 + i * 0.31, 0.44); table(-1.05 + i * 0.31, 0.56); }
+  const thuja = (u, v, h) => put(solid, u, v, [[cyl(0.42, h * 0.55, 9, 0.5), at(0, h * 0.3, 0), '#39502f'], [cyl(0.5, h * 0.62, 9, 0.03), at(0, h * 0.78, 0), '#415a35'], [cyl(0.34, 0.35, 10, 0.4), at(0, 0.17, 0), '#4a4a48']]);
+  for (let i = 0; i < 16; i++) for (const v of [-0.5, 1.5]) if (i % 4) thuja(-1.36 + i * 0.25, v, 2.3 + (i * 7 % 5) * 0.12);
+  // Crossing from the car park.
+  for (let i = 0; i < 12; i++) put(solid, -1.72, 0.5, [[box(5, 0.03, 0.55), at(0, 0.03, (i - 5.5) * 1.1), i % 2 ? '#e9e9e4' : yellow]]);
+  // Strings of bulbs along the roof edges, lanterns below.
+  for (const v of [-0.33, 1.33]) for (let i = 0; i < 90; i++) put(lamp, -1.42 + i * 3.84 / 89, v, [[new THREE.SphereGeometry(0.07, 6, 4), at(0, 9.25 - Math.sin(i / 8 * Math.PI) ** 2 * 0.35, 0)]]);
+  for (let i = 0; i < 6; i++) for (const v of [-0.62, 1.62]) { put(solid, -1.5 + i * 0.8, v, [[street.lantern, null, iron]]); put(lamp, -1.5 + i * 0.8, v, [[street.lamp]]); }
+  // Roof letters on a truss, towards the car park and towards the road.
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 160;
+  const g2 = c.getContext('2d'); g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillStyle = '#fff'; g2.font = '800 128px "Unbounded", sans-serif';
+  let s = 128; while (g2.measureText('РЫНОК ЕДЫ').width > 1000 && (s -= 4) > 40) g2.font = `800 ${s}px "Unbounded", sans-serif`;
+  g2.fillText('РЫНОК ЕДЫ', 512, 84);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
+  const face = new THREE.MeshStandardMaterial({ color: '#f5b80c', alphaMap: t, alphaTest: 0.5, roughness: 0.5, emissive: '#f5b80c', emissiveIntensity: 0.25 }), edge = face.clone(); edge.color.set('#8a6505'); edge.emissiveIntensity = 0.1;
+  const g = new THREE.Group(); g.position.set(A[0], 0, A[1]);
+  for (const [u, v, turn] of [[-1.36, 0.5, 0], [0.5, -0.3, 1]]) {
+    const [x, z] = P(u, v), q = new THREE.Group(), dir = turn ? [-V[0], -V[1]] : [-U[0], -U[1]];
+    q.position.set(x - A[0], 11.9, z - A[1]); q.rotation.y = Math.atan2(dir[0], dir[1]);
+    for (let k = 0; k < 7; k++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(15, 2.34), k < 6 ? edge : face); m.position.z = k * 0.05; m.castShadow = k === 6; q.add(m); }
+    const back = new THREE.Mesh(merge([[box(14.5, 0.09, 0.09), at(0, 0.6, -0.1), iron], [box(14.5, 0.09, 0.09), at(0, -0.6, -0.1), iron], ...Array.from({ length: 8 }, (_, i) => [box(0.09, 3.4, 0.09), at(-7.2 + i * 2.06, -0.9, -0.12), iron])]), mats.furniture);
+    q.add(back); g.add(q);
   }
-  // Fountain in the middle crossing.
-  put(solid, 0.5, 0.5, [[lathe([[3.6, 0], [3.7, 0.5], [3.4, 0.55], [3.2, 0.5], [3.1, 0.3], [0.5, 0.3], [0.4, 1.5], [1.5, 1.8], [1.55, 1.92], [0.3, 1.85], [0.25, 2.6], [0.8, 2.8], [0.8, 2.9], [0, 2.95]], 32), at(0, 0, 0), stone], [cyl(3.15, 0.05, 32), at(0, 0.34, 0), '#9fb9c6']]);
-  // Gazebos and tables.
-  for (const [u, v] of [[1.5, 0.5], [0, 1.75], [1.1, 1.8], [2.1, 1.7]]) put(solid, u, v, [...Array.from({ length: 6 }, (_, i) => [box(0.16, 2.6, 0.16), at(Math.cos(i * Math.PI / 3) * 2.1, 1.3, Math.sin(i * Math.PI / 3) * 2.1), wood]), [cyl(2.7, 1.3, 6, 0.1), at(0, 3.2, 0, 0, Math.PI / 6), '#6d4a33'], [cyl(2.3, 0.14, 6), at(0, 0.07, 0), wood], [cyl(0.55, 0.06, 16), at(0, 0.8, 0), wood], [cyl(0.06, 0.7), at(0, 0.45, 0), iron],
-    ...[1, 2, 4, 5].map(i => [box(1.7, 0.08, 0.4), at(Math.sin(i * Math.PI / 3) * 1.55, 0.5, Math.cos(i * Math.PI / 3) * 1.55, 0, i * Math.PI / 3), wood])]);
-  for (const [u, v] of [[1.5, 0.5], [0, 1.75], [1.1, 1.8], [2.1, 1.7]]) put(lamp, u, v, [[new THREE.SphereGeometry(0.16, 8, 6), at(0, 2.3, 0)]]);
-  // Strings of bulbs along the outer fronts, lanterns below.
-  const lanterns = [];
-  for (const [u0, v0, u1, v1] of [[-0.55, -1.6, -0.55, 1.6], [-0.5, 1.5, 2.5, 1.5], [0.55, -0.62, 2.6, -0.62]]) {
-    const n = 5, [x0, z0] = P(u0, v0), [x1, z1] = P(u1, v1);
-    for (let i = 0; i <= n; i++) {
-      const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; lanterns.push([x, z]);
-      if (i < n) for (let k = 1; k < 12; k++) { const t = (i + k / 12) / n, sag = 4.2 - Math.sin(k / 12 * Math.PI) * 0.8; lamp.push([new THREE.SphereGeometry(0.05, 6, 4), at(x0 + (x1 - x0) * t - A[0], sag, z0 + (z1 - z0) * t - A[1])]); }
-    }
-  }
-  for (const [x, z] of lanterns) { solid.push([street.lantern, at(x - A[0], 0, z - A[1], 0, yaw)]); lamp.push([street.lamp, at(x - A[0], 0, z - A[1], 0, yaw)]); }
-  const own = solid.filter(q => q[2]), rest = solid.filter(q => !q[2]), g = new THREE.Group(); g.position.set(A[0], 0, A[1]);
-  const a = new THREE.Mesh(merge(own), mats.furniture), b = new THREE.Mesh(merge(rest.map(([x, m]) => [x, m, '#22282b'])), mats.furniture), c = new THREE.Mesh(merge(lamp), mats.bulb);
-  a.castShadow = a.receiveShadow = b.castShadow = true; g.add(a, b, c); scene.add(g);
+  const a = new THREE.Mesh(merge(solid), mats.furniture), b = new THREE.Mesh(merge(lamp), mats.bulb);
+  a.castShadow = a.receiveShadow = true; g.add(a, b); scene.add(g);
   return g;
 }
 

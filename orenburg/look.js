@@ -319,6 +319,7 @@ export function facadeMaterials(words) {
     plaster: std('plaster', {}, { body: grime }), brick: std('brick', {}, { body: grime }), trim: std('plaster', { roughness: 0.8 }, { body: grime }), stone: std('stone', {}, { body: grime }),
     wood: std('plaster', { roughness: 0.6 }), boards: std('wood', { roughness: 0.8 }, { body: grime }), metal: std('metal', { roughness: 0.5, metalness: 0.35 }),
     glass: patch(new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 0.12 }), { snow: 0, rough: 0, info: true, body: ROOM }),
+    curtain: patch(new THREE.MeshStandardMaterial({ roughness: 0.03, metalness: 0.7 }), { snow: 0, rough: 0, info: true, body: ROOM + '\n diffuseColor.rgb = day * .12 + vec3(.13,.16,.18) * (1. - night * .6); glowing *= mix(vec3(.16), vec3(1.25,.82,.6), night);' }),
     sign: patch(new THREE.MeshStandardMaterial({ map: sign, roughness: 0.5 }), { snow: 0, rough: 0, body: 'glowing = diffuseColor.rgb * night * .7;' }),
   };
 }
