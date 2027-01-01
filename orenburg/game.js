@@ -5,6 +5,9 @@ import { buildLandmarks, carMats, embankment, foodCity, furnitureGeometry, treeG
 import { buildFacade, Detail, SIGNS } from './facade.js';
 import { MapView } from './map.js';
 import { Traffic, turn } from './traffic.js';
+import { impact, rest, setup, springs, step } from './physics.js';
+import { Picture } from './post.js';
+import { Trail } from './trail.js';
 import * as sound from './audio.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -42,16 +45,16 @@ const setMode = m => { mode(m); if (G.car?.spec.fly) document.body.classList.add
 const G = globalThis.game = {
   mode: 'loading', keys: {}, cam: 0, money: store.get('money', 0), hour: 15.2, weather: 'clear', winter: [10, 11, 0, 1, 2].includes(new Date().getMonth()),
   type: store.get('type', 'suv'), color: store.get('color', COLORS[0]), plate: store.get('plate', 'О056РЕ56'), quality: store.get('quality', touch ? 0 : 1),
-  pos: { x: -225, y: 0, z: 390, yaw: 0, v: 0, slip: 0, steer: 0, pitch: 0, roll: 0, vy: 0 }, look: { yaw: 0, pitch: 0, t: 0 }, route: null, target: null, auto: false, job: null, peers: [], street: 'Оренбург',
+  pos: { x: -225, y: 0, z: 390, yaw: 0, ...rest }, look: { yaw: 0, pitch: 0, t: 0 }, route: null, target: null, auto: false, job: null, peers: [], street: 'Оренбург',
 };
 if (!VEHICLES[G.type]) G.type = 'suv';
 
-let woods, street, skins, renderer, scene, camera, sky, sun, hemi, mats, geo, city, traffic, map, land, lamp, parked, pmrem, envScene, weatherFx, fireworks, routeMesh, ring;
+let woods, street, skins, renderer, scene, camera, sky, sun, hemi, mats, geo, city, traffic, map, land, lamp, parked, pmrem, envScene, weatherFx, picture, trail, fireworks, routeMesh, ring;
 const range = () => G.quality ? 1500 : 900;
 
 async function boot() {
   try {
-    renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: false, powerPreference: 'high-performance' });
   } catch {
     $('#stage').textContent = 'Этот браузер не показывает 3D. Откройте игру в свежем Chrome, Safari или Firefox.';
     return;
@@ -76,6 +79,7 @@ async function boot() {
   traffic = new Traffic(city, scene, mats, touch ? 22 : 34, touch ? 24 : 44);
   map = new MapView(city, PLACES);
   pmrem = new THREE.PMREMGenerator(renderer); envScene = new THREE.Scene();
+  picture = new Picture(renderer); trail = new Trail(scene);
   weatherFx = makeWeather(); fireworks = makeFireworks();
   ring = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 3, 40, 1, true), new THREE.MeshBasicMaterial({ color: '#f0b94a', transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }));
   ring.visible = false; scene.add(ring);
@@ -228,7 +232,7 @@ function applyQuality() {
   resize();
 }
 function resize() {
-  renderer.setPixelRatio(G.ratio); renderer.setSize(innerWidth, innerHeight, false);
+  renderer.setPixelRatio(G.ratio); renderer.setSize(innerWidth, innerHeight, false); fit();
   camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 72 : 60; camera.updateProjectionMatrix();
   if (G.mode === 'map') drawMap();
 }
@@ -300,7 +304,7 @@ function setVehicle() {
   if (G.car) scene.remove(G.car.group);
   G.car = makeVehicle(G.type, G.color, G.plate);
   scene.add(G.car.group); dressCar();
-  G.pos.v = 0; G.pos.slip = 0;
+  Object.assign(G.pos, rest);
   if (!G.car.spec.fly && G.pos.y > 7) place(G.pos.x, G.pos.z);
 }
 
@@ -309,7 +313,7 @@ function place(x, z) {
   let r = city.road(x, z, 0, 60);
   if (!r || r.e.cls > 6) { const n = city.nodes[city.nearestNode(x, z, true)]; r = city.road(n.x, n.z, n.h, 30); }
   const q = city.at(r.e, clamp(r.s, 3, Math.max(3, r.e.len - 3))), k = r.e.way === 2 ? -1 : 1, off = r.e.way ? 0 : r.e.w / 4;
-  Object.assign(G.pos, { x: q.x - q.dz * off * k, z: q.z + q.dx * off * k, y: q.y, yaw: Math.atan2(-q.dx * k, -q.dz * k), v: 0, slip: 0, vy: 0, pitch: 0, roll: 0 });
+  Object.assign(G.pos, { x: q.x - q.dz * off * k, z: q.z + q.dx * off * k, y: q.y, yaw: Math.atan2(-q.dx * k, -q.dz * k), ...rest }); trail?.cut();
 }
 
 function drive(dt) {
@@ -320,43 +324,26 @@ function drive(dt) {
     else ({ gas, steer, brake } = autopilot());
   }
   if (s.fly) return fly(dt, gas, steer);
-  const ground = city.road(p.x, p.z, p.y), onRoad = ground && ground.over < 0.6;
-  const wet = shared.wet.value, ice = shared.snow.value, grip = (1 - 0.25 * wet) * (1 - 0.38 * ice) * (onRoad ? 1 : 0.7);
-
-  // Longitudinal.
-  const top = s.top * (onRoad ? 1 : 0.38), v = p.v;
-  let a = 0;
-  if (gas > 0) a = v < -0.3 ? 11 : s.power * gas * Math.max(0, 1 - (Math.abs(v) / top) ** 1.6);
-  else if (gas < 0) a = v > 0.3 ? 11 * gas * (0.6 + 0.4 * grip) : v > -8 ? 4 * gas : 0;
-  a -= v * (onRoad ? 0.05 : 0.35) + Math.sign(v) * (gas ? 0 : 0.7);
-  if (brake) a -= Math.sign(v) * 9 * grip;
-  let nv = v + a * dt;
-  if (!gas && v * nv < 0 || brake && v * nv < 0) nv = 0;
-  p.v = nv; p.gas = Math.max(gas, 0); p.braking = gas < 0 && v > 0.3 || brake;
-
-  // Lateral: steering angle narrows with speed; grip limits how fast the course follows the nose.
-  p.steer += clamp(steer - p.steer, -dt * 3.6, dt * 3.6);
-  const angle = p.steer * 0.58 / (1 + Math.abs(p.v) * 0.075), wheelbase = s.ax[1] - s.ax[0];
-  let yawRate = p.v * Math.tan(angle) / wheelbase;
-  const limit = 13 * grip / Math.max(Math.abs(p.v), 4) * (brake ? 1.7 : 1.15);
-  yawRate = clamp(yawRate, -limit, limit);
-  p.yaw += yawRate * dt;
-  p.slip += yawRate * dt * (brake ? 0.75 : 0.3 + 0.35 * ice);
-  p.slip *= Math.exp(-dt * (brake ? 1.1 : 5.5) * grip); p.slip = clamp(p.slip, -0.9, 0.9);
-  const course = p.yaw - p.slip, ox = p.x, oz = p.z;
-  p.x -= Math.sin(course) * p.v * dt; p.z -= Math.cos(course) * p.v * dt;
+  const ground = city.road(p.x, p.z, p.y), onRoad = G.onRoad = !!ground && ground.over < 0.6, c = setup(G.type, s), wet = shared.wet.value, snow = shared.snow.value;
+  // Winter tyres on packed snow hold about half as well as on dry asphalt.
+  const env = { grip: (1 - 0.25 * wet) * (1 - 0.45 * snow) * (onRoad ? 1 : 0.78), drag: onRoad ? 0 : (snow ? 0.9 : 0.55) * (c.drive > 0 && c.drive < 1 ? 0.55 : 1), snow }, input = { gas, steer, hand: brake, auto: G.auto }, ox = p.x, oz = p.z;
+  const n = Math.ceil(dt / 0.006); for (let i = 0; i < n; i++) step(p, c, input, env, dt / n);
+  p.gas = Math.max(gas, 0); p.braking = gas < 0 && p.v > 0.3 || brake;
 
   // Height: roads carry the car over bridges; railings keep it on them.
   const next = city.road(p.x, p.z, p.y);
   let y = next && next.over < 0.8 ? next.y : 0;
   if (p.y > 0.6 && (!next || next.over > -0.9)) {
-    if (next) { const d = Math.hypot(p.x - next.x, p.z - next.z) || 1, m = Math.max(next.e.w / 2 - 0.95, 0); p.x = next.x + (p.x - next.x) / d * Math.min(m, d); p.z = next.z + (p.z - next.z) / d * Math.min(m, d); y = next.y; p.v *= 1 - dt * 1.5; }
-    else { p.x = ox; p.z = oz; p.v = 0; y = p.y; }
+    if (next) { const d = Math.hypot(p.x - next.x, p.z - next.z) || 1, m = Math.max(next.e.w / 2 - 0.95, 0); p.x = next.x + (p.x - next.x) / d * Math.min(m, d); p.z = next.z + (p.z - next.z) / d * Math.min(m, d); y = next.y; p.v *= 1 - dt * 1.5; p.lat *= Math.exp(-dt * 10); }
+    else { p.x = ox; p.z = oz; p.v = p.lat = p.yr = 0; y = p.y; }
   }
   const slope = clamp((y - p.y) / Math.max(Math.abs(p.v) * dt, 0.05), -0.12, 0.12) * Math.sign(p.v || 1);
   p.y += clamp(y - p.y, -6 * dt - 0.02, 6 * dt + 0.02);
-  p.pitch += (Math.atan(slope) - clamp(a, -9, 9) * -0.0035 - p.pitch) * Math.min(1, dt * 7);
-  p.roll += (clamp(yawRate * p.v * 0.005, -0.06, 0.06) - p.roll) * Math.min(1, dt * 6);
+  p.pitch += (Math.atan(slope) - p.pitch) * Math.min(1, dt * 7); p.roll *= Math.exp(-dt * 6);
+  // Ground under each wheel: smooth asphalt, lumpy snow or grass, a kerb in between.
+  const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), lumps = onRoad ? 0.006 : 0.045, far = p.y > 0.6;
+  p.wheels = s.ax.flatMap(z => [1, -1].map(k => { const x = p.x - fx * z - fz * k * s.W * 0.42, w = p.z - fz * z + fx * k * s.W * 0.42, e = far ? null : city.road(x, w, p.y); return (Math.sin(x * 1.9 + w * 0.7) * Math.sin(w * 2.3 - x * 0.5) + Math.sin(x * 0.61) * Math.sin(w * 0.53)) * lumps * 0.5 + (far || e && e.over < 0 ? 0 : 0.07); }));
+  springs(p, c, p.wheels, dt);
 
   if (p.y < 1) hitWalls(1.15, s.L / 2 - 0.9);
   hitCars();
@@ -364,28 +351,30 @@ function drive(dt) {
   edge();
 }
 
+function crash(v) { if (v < 2.2) return; sound.thud(v); G.shake = Math.min(Math.max(G.shake || 0, v * 0.014), 0.3); }
 function hitWalls(r, reach) {
-  const p = G.pos, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+  const p = G.pos, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), fly = G.car.spec.fly;
   for (const k of [1, -1]) {
     const hit = city.collide(p.x + fx * reach * k, p.z + fz * reach * k, r, Math.max(p.y, 0.1));
     if (!hit) continue;
-    const l = Math.hypot(hit.x, hit.z) || 1, into = -(fx * hit.x + fz * hit.z) / l * Math.sign(p.v);
+    const l = Math.hypot(hit.x, hit.z); if (!l) continue;
     p.x += hit.x; p.z += hit.z;
-    p.yaw += (fx * hit.z - fz * hit.x) / l * k * -0.02 * Math.min(Math.abs(p.v), 6);
-    if (into > 0.05) { if (Math.abs(p.v) > 4 && into > 0.4) { sound.thud(Math.abs(p.v)); G.shake = Math.min(Math.abs(p.v) * 0.012, 0.3); } p.v *= into > 0.6 ? -0.18 : 1 - into * 0.25; }
+    const nx = hit.x / l, nz = hit.z / l;
+    if (fly) { p.v *= (fx * nx + fz * nz) * p.v < 0 ? -0.2 : 1; continue; }
+    crash(impact(p, setup(G.type, G.car.spec), nx, nz, fx * reach * k - nx * r, fz * reach * k - nz * r));
   }
 }
 function hitCars() {
-  const p = G.pos, bump = (c, mass) => {
+  const p = G.pos, body = setup(G.type, G.car.spec), bump = (c, mass) => {
     const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
     if (d > 6 || Math.abs((c.y || 0) - p.y) > 2.5) return;
     // Each car is three circles along its length.
     for (const i of [-1.4, 0, 1.4]) for (const j of [-1.3, 0, 1.3]) {
       const ax = p.x - Math.sin(p.yaw) * i, az = p.z - Math.cos(p.yaw) * i, ex = ax - (c.x - Math.sin(c.yaw) * j), ez = az - (c.z - Math.cos(c.yaw) * j), e = Math.hypot(ex, ez);
       if (e > 1.85 || e < 0.01) continue;
-      const m = 1.85 - e; p.x += ex / e * m; p.z += ez / e * m;
-      const into = (Math.sin(p.yaw) * ex + Math.cos(p.yaw) * ez) / e * Math.sign(p.v);
-      if (into > 0.3 && Math.abs(p.v) > 1) { if (Math.abs(p.v) > 4) { sound.thud(Math.abs(p.v)); G.shake = 0.12; } if (mass) c.v = Math.max(c.v, p.v * 0.6); p.v *= mass ? 0.45 : -0.15; }
+      const m = 1.85 - e, nx = ex / e, nz = ez / e, v = mass ? c.v || 0 : 0, sx = -Math.sin(c.yaw), sz = -Math.cos(c.yaw); p.x += nx * m; p.z += nz * m; p.hit = null;
+      crash(impact(p, body, nx, nz, ax - p.x - nx * 0.9, az - p.z - nz * 0.9, { bounce: 0.15, other: mass ? 1 / 1500 : 0, ox: sx * v, oz: sz * v }));
+      if (mass && p.hit) c.v = clamp(v - (p.hit[0] * sx + p.hit[1] * sz) / 1500, 0, 30);
       return;
     }
   };
@@ -407,7 +396,7 @@ function fly(dt, gas, steer) {
   if (air) p.yaw += p.steer * dt * 1.1;
   p.x -= Math.sin(p.yaw) * p.v * dt; p.z -= Math.cos(p.yaw) * p.v * dt; p.y = clamp(p.y + p.vy * dt, 0, 320);
   p.pitch += (-p.v * 0.006 - p.pitch) * Math.min(1, dt * 2); p.roll += (p.steer * p.v * 0.006 - p.roll) * Math.min(1, dt * 2);
-  p.gas = 0.6; p.slip = 0;
+  p.gas = 0.6; p.slip = 0; p.lat = p.yr = 0;
   hitWalls(3.2, 0); edge();
 }
 
@@ -569,8 +558,10 @@ function syncRoom(dt) {
 const tmp = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3();
 let slow = 0, clock = 0, uiTimer = 0;
 function simulate(dt) { drive(dt); trackRoute(dt); if (G.job) G.job.t += dt; }
-G.debug = { simulate, traffic: dt => traffic.update(dt, G.pos), goTo, taxi, place, renderer: () => renderer, close, still: (ratio, from, to) => { renderer.setAnimationLoop(null); if (from) { camera.position.set(...from); camera.lookAt(...to); } renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, camera); }, get city() { return city; } };
-function tick(dt) {
+G.debug = { simulate, tick: (dt, blind) => tick(dt, blind), traffic: dt => traffic.update(dt, G.pos), goTo, taxi, place, renderer: () => renderer, close, still: (ratio, from, to) => { renderer.setAnimationLoop(null); if (from) { camera.position.set(...from); camera.lookAt(...to); } renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); fit(); paint(); }, get city() { return city; } };
+function paint() { picture.render(scene, camera, { night: shared.night.value, sun: sky.u.sun.value, warm: sky.u.glow.value }); }
+const px = new THREE.Vector2(), fit = () => { renderer.getDrawingBufferSize(px); picture.size(px.x, px.y, !!G.quality); };
+function tick(dt, blind) {
   clock += dt; shared.time.value = clock;
   const p = G.pos, c = G.car, moving = G.mode === 'drive';
   G.hour = (G.hour + dt / 240) % 24;
@@ -580,13 +571,18 @@ function tick(dt) {
   loadTiles(); loadDetail(); if (G.quality) moveLights(shared.night.value);
 
   c.group.position.set(p.x, p.y, p.z); c.group.rotation.set(p.pitch, p.yaw, p.roll, 'YXZ');
-  for (const w of c.wheels) { w.w.rotation.x -= p.v * dt / c.spec.r; if (w.front) w.pivot.rotation.y = p.steer * 0.5 / (1 + Math.abs(p.v) * 0.04); }
+  if (!c.spec.fly) { c.body.rotation.set(p.dive, 0, p.lean); c.body.position.y = p.heave; }
+  c.wheels.forEach((w, i) => { if (!(p.hand && !w.front)) w.w.rotation.x -= (p.v / c.spec.r + p.spin * 14) * dt; if (w.front) w.pivot.rotation.y = p.delta; w.pivot.position.y = c.spec.r + (p.wheels?.[i] || 0); });
   if (c.rotor) { c.rotor.blade.rotation.y += dt * 28; c.rotor.tail.rotation.x += dt * 40; }
   const night = shared.night.value;
   c.lights.head.emissiveIntensity = 0.2 + night * 4; c.lights.tail.emissiveIntensity = p.braking ? 4 : 0.15 + night * 1.6;
   const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
   lamp.intensity = night > 0.2 ? night * 130 : 0; lamp.position.set(p.x + fx * 1.6, p.y + 1.1, p.z + fz * 1.6); lamp.target.position.set(p.x + fx * 22, p.y - (c.spec.fly ? 12 : 0.4), p.z + fz * 22);
 
+  if (!c.spec.fly && moving) {
+    const spots = c.spec.ax.flatMap(z => [1, -1].map(k => [p.x - fx * z - fz * k * c.spec.W * 0.43, p.y, p.z - fz * z + fx * k * c.spec.W * 0.43]));
+    trail.update(dt, p, spots, { snow: shared.snow.value, road: G.onRoad, wet: shared.wet.value > 0.5, ground: true }, 1 - night * 0.8, innerHeight * G.ratio * 0.9);
+  }
   moveCamera(dt);
   sky.mesh.position.copy(camera.position);
   const focus = G.mode === 'start' ? tmp.set(camera.position.x, 0, camera.position.z).addScaledVector(aim.clone().sub(camera.position).setY(0).normalize(), 90) : tmp.set(p.x + fx * 25, p.y, p.z + fz * 25);
@@ -600,9 +596,9 @@ function tick(dt) {
   ring.visible = moving && !!G.target;
   if (ring.visible) { const e = G.route.pts.at(-1); ring.position.set(e[0], e[1] + 1.4, e[2]); ring.material.opacity = 0.32 + Math.sin(clock * 3) * 0.1; }
 
-  if (G.mode !== 'map') renderer.render(scene, camera);
+  if (G.mode !== 'map' && !blind) paint();
   if ((uiTimer += dt) > 0.1) { uiTimer = 0; if (moving) hud(); }
-  sound.engineSound(moving ? Math.abs(p.v) : 0, moving ? p.gas || 0 : 0, c.spec.fly);
+  sound.engineSound(moving ? Math.abs(p.v) : 0, moving ? p.gas || 0 : 0, c.spec.fly, p);
 
   // Lower the resolution when frames take too long.
   slow = slow * 0.97 + (dt > 0.03 ? 0.03 : 0);
@@ -631,12 +627,14 @@ function moveCamera(dt) {
     camera.position.set(p.x + Math.sin(p.yaw) * f, y + s * 0.3, p.z + Math.cos(p.yaw) * f);
     camera.lookAt(camera.position.x - Math.sin(a) * 20, y - 1.2 + p.pitch * 20 + L.pitch * 10, camera.position.z - Math.cos(a) * 20); return;
   }
-  const high = G.cam === 2, d = high ? 24 : (fly ? 17 : G.type === 'van' ? 8.6 : 6.9) + v * 0.05, h = high ? 30 : (fly ? 5.5 : G.type === 'van' ? 3.6 : 2.75) + L.pitch * 6;
+  const high = G.cam === 2, d = high ? 24 : (fly ? 17 : G.type === 'van' ? 8.6 : 6.9) + v * 0.05, pull = fly ? 0 : clamp(p.ax, -8, 8) * 0.07, h = high ? 30 : (fly ? 5.5 : G.type === 'van' ? 3.6 : 2.75) + L.pitch * 6;
   const a = G.camYaw + L.yaw;
-  eye.set(p.x + Math.sin(a) * d, p.y + Math.max(h, 0.6), p.z + Math.cos(a) * d);
+  eye.set(p.x + Math.sin(a) * (d + pull), p.y + Math.max(h, 0.6), p.z + Math.cos(a) * (d + pull));
   aim.set(p.x - Math.sin(a) * 4, p.y + (high ? 0 : 1.15), p.z - Math.cos(a) * 4);
   // Do not look from inside a house.
   if (!high) for (let i = 0; i < 6 && city.collide(eye.x, eye.z, 0.5, eye.y); i++) { eye.x += (p.x - eye.x) * 0.22; eye.z += (p.z - eye.z) * 0.22; eye.y += 0.35; }
+  const wide = (camera.aspect < 1 ? 72 : 60) + (fly ? 0 : clamp(v - 8, 0, 45) * 0.32);
+  if (Math.abs(camera.fov - wide) > 0.05) { camera.fov += (wide - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   camera.position.copy(eye); camera.position.y += s; camera.lookAt(aim);
 }
 

@@ -17,12 +17,12 @@ export function startAudio() {
   noise = ctx.createGain(); noise.gain.value = 0; src.connect(nf); nf.connect(noise); noise.connect(master); src.start();
 }
 export function setSound(v) { on = v; if (master) master.gain.value = v ? 0.5 : 0; }
-export function engineSound(v, throttle, fly) {
+export function engineSound(v, throttle, fly, car) {
   if (!ctx) return;
-  const t = ctx.currentTime, gear = fly ? 0.5 : (v % 11) / 11, f = fly ? 34 : 38 + gear * 46 + Math.min(v, 45) * 0.7;
+  const t = ctx.currentTime, f = fly ? 34 : 30 + (car?.rpm || 0.15) * 92, squeal = fly ? 0 : Math.max(0, (car?.slide || 0) - 0.14) * 1.2;
   engine.frequency.setTargetAtTime(f, t, 0.06); low.frequency.setTargetAtTime(f / 2, t, 0.06);
   gain.gain.setTargetAtTime(0.1 + throttle * 0.12, t, 0.08);
-  noise.gain.setTargetAtTime(Math.min(v / 40, 1) * 0.09 + (fly ? 0.06 : 0), t, 0.1);
+  noise.gain.setTargetAtTime(Math.min(v / 40, 1) * 0.09 + Math.min(squeal, 0.25) + (fly ? 0.06 : 0), t, 0.1);
 }
 function tone(f, len, type = 'square', vol = 0.12, delay = 0) {
   if (!ctx) return;

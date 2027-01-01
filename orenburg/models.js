@@ -148,13 +148,13 @@ export function plateTexture(text) {
 
 /** Drivable vehicle: returns { group, wheels, setColor, setPlate, rotor }. */
 export function makeVehicle(type, color, plate) {
-  const geo = parts(type), group = new THREE.Group(), paint = paintMat(color), s = VEHICLES[type], wheels = [];
+  const geo = parts(type), group = new THREE.Group(), body = new THREE.Group(), paint = paintMat(color), s = VEHICLES[type], wheels = [];
   const lights = { head: carMats.head.clone(), tail: carMats.tail.clone() };
   for (const k of ['paint', 'glass', 'dark', 'chrome', 'head', 'tail']) {
     if (!geo[k]) continue;
     const m = new THREE.Mesh(geo[k], k === 'paint' ? paint : lights[k] || carMats[k]);
     m.castShadow = k === 'paint' || k === 'glass' || k === 'dark';
-    group.add(m);
+    body.add(m);
   }
   if (geo.wheel) for (const [i, z] of s.ax.entries()) for (const k of [1, -1]) {
     const pivot = new THREE.Group(), w = new THREE.Group();
@@ -165,13 +165,14 @@ export function makeVehicle(type, color, plate) {
     group.add(pivot);
     wheels.push({ pivot, w, front: i === 0 });
   }
-  const out = { group, wheels, lights, type, spec: s, setColor: c => paint.color.set(c) };
+  group.add(body);
+  const out = { group, body, wheels, lights, type, spec: s, setColor: c => paint.color.set(c) };
   if (!s.fly) {
     const mat = new THREE.MeshBasicMaterial({ map: plateTexture(plate), color: '#cfcfcf' }), g = new THREE.PlaneGeometry(0.52, 0.112);
     const front = new THREE.Mesh(g, mat), rear = new THREE.Mesh(g, mat);
     front.position.set(...geo.plates[0]); front.rotation.y = Math.PI; front.position.z -= 0.012;
     rear.position.set(...geo.plates[1]); rear.position.z += 0.012;
-    group.add(front, rear);
+    body.add(front, rear);
     out.setPlate = t => { mat.map.dispose(); mat.map = plateTexture(t); };
     out.plateMat = mat;
   } else {
