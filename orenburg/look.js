@@ -75,13 +75,14 @@ if (vI.z > -.5) {
   if (style > .5) {
     vec4 r = style < 1.5 ? vec4(.3, .7, .32, .74) : style < 2.5 ? vec4(.2, .8, .3, .8) : vec4(.1, .9, .24, .84);
     float room = h21(c + seed * 91.);
+    float pale = mix(step(.55, h21(c * 2.3 + seed * 41.)), .5, far); // drawn curtains
     float inRow = step((c.y + 1.) * 3., top + .5);
     float pane = smoothstep(r.x - w.x, r.x + w.x, f.x) * smoothstep(r.y + w.x, r.y - w.x, f.x) * smoothstep(r.z - w.y, r.z + w.y, f.y) * smoothstep(r.w + w.y, r.w - w.y, f.y);
     pane = mix(pane, (r.y - r.x) * (r.w - r.z), far) * inRow;
     float frame = smoothstep(r.x - .05, r.x - .05 + w.x, f.x) * smoothstep(r.y + .05, r.y + .05 - w.x, f.x) * smoothstep(r.z - .05, r.z - .05 + w.y, f.y) * smoothstep(r.w + .05, r.w + .05 - w.y, f.y) * inRow * (1. - far);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86), frame * .75);
     float mull = (1. - smoothstep(.0, .03 + w.x, abs(f.x - .5))) * (1. - far);
-    vec3 glass = mix(vec3(.10, .14, .18), sky * .55, .25 + .35 * room);
+    vec3 glass = mix(mix(vec3(.10, .14, .18), sky * .55, .25 + .35 * room), vec3(.5, .49, .46), pale * .75);
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(glass, vec3(.8), mull * .8), pane);
     if (style > 1.5 && style < 2.5) {
       float seam = max(1. - smoothstep(0., .02 + w.x, min(f.x, 1. - f.x)), 1. - smoothstep(0., .02 + w.y, min(f.y, 1. - f.y)));

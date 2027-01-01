@@ -565,6 +565,19 @@ const ROOFS = ['#6b4038', '#4f5a5c', '#5b4a42', '#7a3f35', '#3f5148', '#6f7477']
 const TAR = new THREE.Color('#77756f');
 
 /** `info` per vertex: metres along the wall, metres up, window style, height × 10 + random seed. Roofs have style −1. */
+/** Colour fields of a distant wall, so that a house keeps its colours before the detailed one appears: [from, to, bottom, top, colour]. */
+function painted(spec, h, bays, k, wall) {
+  if (!spec?.accent || !spec.scheme) return [[0, 1, 0, h, wall]];
+  const c = new THREE.Color(spec.accent), storey = h / spec.floors;
+  if (spec.scheme === 'low') { const y = Math.round(spec.floors * 0.33) * storey; return [[0, 1, 0, y, c], [0, 1, y, h, wall]]; }
+  const out = [], step = spec.scheme === 'zones' ? 5 : 2, base = storey * 2;
+  for (let i = 0, n = 0; i < bays; i += step, n++) {
+    const dark = spec.scheme === 'zones' ? (n + k) % 3 === 1 : n % 3 === 1, a = i / bays, e = Math.min(1, (i + step) / bays);
+    if (dark) out.push([a, e, 0, h, c]); else out.push([a, e, 0, base, spec.scheme === 'strips' ? c : wall], [a, e, base, h, wall]);
+  }
+  return out;
+}
+
 function building(m, b, seed) {
   const { p, h, kind } = b, n = p.length / 2, r = hash(seed), r2 = hash(seed + 0.5);
   const wall = b.wall ? new THREE.Color(b.wall) : (kind === 1 || kind === 2 ? PLASTER : BRICK)[Math.floor(r * (kind === 1 || kind === 2 ? PLASTER : BRICK).length)];
@@ -581,11 +594,14 @@ function building(m, b, seed) {
     const nx = (bz - az) / l * flip, nz = -(bx - ax) / l * flip;
     // Whole number of windows per wall.
     const bays = Math.max(1, Math.round(l / 3)), u = bays * 3, s = l < 2 ? 0 : style;
-    const v = m.vertex(ax, 0, az, nx, 0, nz, wall, [along, 0, s, w4]);
-    m.vertex(bx, 0, bz, nx, 0, nz, wall, [along + u, 0, s, w4]);
-    m.vertex(ax, h, az, nx, 0, nz, wall, [along, h, s, w4]);
-    m.vertex(bx, h, bz, nx, 0, nz, wall, [along + u, h, s, w4]);
-    if (flip > 0) { m.tri(v, v + 2, v + 1); m.tri(v + 1, v + 2, v + 3); } else { m.tri(v, v + 1, v + 2); m.tri(v + 1, v + 3, v + 2); }
+    for (const [t0, t1, y0, y1, c] of painted(b.hero, h, bays, k, wall)) {
+      const at = t => [ax + (bx - ax) * t, az + (bz - az) * t], [x0, z0] = at(t0), [x1, z1] = at(t1);
+      const v = m.vertex(x0, y0, z0, nx, 0, nz, c, [along + u * t0, y0, s, w4]);
+      m.vertex(x1, y0, z1, nx, 0, nz, c, [along + u * t1, y0, s, w4]);
+      m.vertex(x0, y1, z0, nx, 0, nz, c, [along + u * t0, y1, s, w4]);
+      m.vertex(x1, y1, z1, nx, 0, nz, c, [along + u * t1, y1, s, w4]);
+      if (flip > 0) { m.tri(v, v + 2, v + 1); m.tri(v + 1, v + 2, v + 3); } else { m.tri(v, v + 1, v + 2); m.tri(v + 1, v + 3, v + 2); }
+    }
     along += u + 30;
   }
   const roof = kind === 0 ? ROOFS[Math.floor(r2 * ROOFS.length)] : TAR, flat = [0, h, -1, r];
