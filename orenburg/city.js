@@ -5,6 +5,8 @@ import { farColours } from './facade.js';
 
 export const TILE = 400;
 const WIDTH = [15, 14, 11, 9, 7.5, 6.5, 6, 4.5];
+/** Two-way streets with two lanes each way in spite of their class. */
+const BROAD = { 'Салмышская улица': 15.6, 'проспект Дзержинского': 14.6, 'Волгоградская улица': 14.6, 'улица Родимцева': 14.2, 'улица Джангильдина': 14.6 };
 const SPEED = [22, 17, 15, 13, 11, 9, 6, 5]; // m/s, for routing and traffic
 const SLOPE = 0.06;
 const FILES = { nodes: 343, roads: 1193, names: 29, walks: 97, rails: 36, buildings: 3272, areas: 118, trees: 1098, points: 10, streets: 60 };
@@ -119,7 +121,7 @@ export class City {
     this.edges = data.roads.map((r, id) => {
       const [a, b, cls, name, flags] = r, p = decode(r, 5), at = new Float32Array(p.length / 2);
       for (let i = 1; i < at.length; i++) at[i] = at[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
-      return { id, a, b, cls, name, way: flags & 3, bridge: !!(flags & 4), p, at, len: at[at.length - 1], w: WIDTH[cls],
+      return { id, a, b, cls, name, way: flags & 3, bridge: !!(flags & 4), p, at, len: at[at.length - 1], w: !(flags & 3) && BROAD[data.names[name]] || WIDTH[cls],
                ha: this.nodes[a].h, hb: this.nodes[b].h };
     });
     for (const e of this.edges) {

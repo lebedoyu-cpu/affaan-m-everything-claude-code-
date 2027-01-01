@@ -66,7 +66,7 @@ const tree = seed => { // thuja: a narrow cone with a ragged surface
 };
 
 export function foodHall(city, scene, mats) {
-  const spots = city.streets.filter(s => s.style === 'pavilion'), C = [4943.5, -6988.5], L = Math.hypot(21.6, 23.5), ux = -21.6 / L, uz = -23.5 / L;
+  const spots = city.streets.filter(s => s.style === 'pavilion' && !s.row), C = [4943.5, -6988.5], L = Math.hypot(21.6, 23.5), ux = -21.6 / L, uz = -23.5 / L;
   // Own axes: x along the rows, z towards the main road and its car park.
   const local = (x, z) => [(x - C[0]) * ux + (z - C[1]) * uz, -(x - C[0]) * uz + (z - C[1]) * ux];
   const halls = spots.map(s => city.plot(...s.at)).filter(Boolean).map(b => { const q = []; for (let i = 0; i < b.p.length; i += 2) q.push(local(b.p[i], b.p[i + 1])); const xs = q.map(p => p[0]), zs = q.map(p => p[1]); return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });

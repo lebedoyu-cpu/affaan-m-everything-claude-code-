@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { City, loadData, TILE } from './city.js';
 import { facadeMaterials, loadTextures, makeMaterials, makeSky, applyTime, shared } from './look.js';
 import { foodHall } from './foodhall.js';
+import { salmyshskaya } from './salmysh.js';
 import { buildLandmarks, carMats, embankment, furnitureGeometry, treeGeometry, makeVehicle, parkedGeometry, PLACES, streetGeometry, VEHICLES } from './models.js';
 import { buildFacade, Detail, SIGNS } from './facade.js';
 import { buildCentre } from './centre.js';
@@ -78,7 +79,7 @@ async function boot() {
   lamp = new THREE.SpotLight('#ffe9c4', 0, 75, 0.62, 0.7, 1.1); scene.add(lamp, lamp.target);
   city.buildGround(scene, mats); lace(0.93); $('#stage').textContent = 'Ставим дома'; await frame();
   geo = streetGeometry(); woods = [3, 17, 91].map(treeGeometry); street = furnitureGeometry(); street.pool = geo.glow.clone().translate(1.7, 0.01, 0).scale(0.7, 1, 0.7); parked = parkedGeometry();
-  land = buildLandmarks(city, scene, mats); city.prepareStreets(); skins = facadeMaterials(SIGNS); foodHall(city, scene, mats); embankment(city, scene, mats); buildCentre(city, scene, { ...mats, ...skins }); G.yards = buildYards(city, scene, mats); for (const l of lights) scene.add(l);
+  land = buildLandmarks(city, scene, mats); city.prepareStreets(); skins = facadeMaterials(SIGNS); foodHall(city, scene, mats); salmyshskaya(city, scene, mats); embankment(city, scene, mats); buildCentre(city, scene, { ...mats, ...skins }); G.yards = buildYards(city, scene, mats); for (const l of lights) scene.add(l);
   traffic = new Traffic(city, scene, mats, touch ? 22 : 34, touch ? 24 : 44);
   map = new MapView(city, PLACES);
   pmrem = new THREE.PMREMGenerator(renderer); envScene = new THREE.Scene();
@@ -392,6 +393,7 @@ function nearPosts(x, z) {
   const add = (a, b, r) => { if (a < x0 || a >= x0 + 20 || b < z0 || b >= z0 + 20) return; const e = city.road(a, b, 0, 12); if (!e || e.over > 0.2) out.push([a, b, r]); };
   if (t) { for (let k = 0; k < t.trees.length; k += 2) add(t.trees[k], t.trees[k + 1], 0.2); for (let k = 0; k < t.lamps.length; k += 3) add(t.lamps[k], t.lamps[k + 1], 0.1); }
   for (const l of traffic.lights) add(l.x, l.z, 0.1);
+  for (const m of city.masts || []) add(...m);
   if (posts.size > 4000) posts.clear();
   posts.set(key, out); return out;
 }
