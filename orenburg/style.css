@@ -59,7 +59,7 @@ button.on:not(#colors *) { background: var(--down); color: var(--ink); }
 #pads { display: none; } .touch #pads { display: block; } .touch #keys { display: none; }
 #pads div { position: absolute; bottom: var(--b); display: flex; gap: 12px; } #pads div:nth-child(1) { left: var(--l); } #pads div:nth-child(2) { right: var(--r); }
 #pads button { width: min(82px, 19vw); height: 82px; border-radius: 20px; background: rgba(16, 32, 43, .62); font-size: 15px; padding: 0; touch-action: none; } #pads div:first-child button { font-size: 44px; line-height: 1; padding-bottom: 8px; }
-#pads .gas { height: 118px; align-self: flex-end; background: rgba(240, 185, 74, .88); color: #241a05; } #pads .brake { align-self: flex-end; } #pads .held { filter: brightness(1.35); }
+#pads .gas { height: 118px; align-self: flex-end; background: rgba(240, 185, 74, .88); color: #241a05; } #pads .brake { align-self: flex-end; } #pads .slide { align-self: flex-end; background: rgba(214, 62, 62, .85); } .flying #pads .slide { display: none; } #pads .held { filter: brightness(1.35); }
 #pads .lift { display: none; bottom: calc(var(--b) + 132px); right: var(--r); } .flying #pads .lift { display: flex; } #pads .lift button { height: 58px; }
 .touch #speed { bottom: calc(var(--b) + 98px); } .touch #speed b { font-size: 44px; }
 .auto #pads div:nth-child(-n+2) { opacity: .45; }
@@ -80,3 +80,4 @@ fieldset { border: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; } le
 @media (max-height: 480px) { #mini { width: 104px; height: 104px; } #tools { width: auto; top: var(--t); right: calc(var(--r) + 116px); display: flex; } #tools button { padding: 8px 10px; font-size: 14px; } #job { top: calc(var(--t) + 62px); } #street { max-width: 34vw; }
   .front { gap: 10px; padding-bottom: var(--b); } .front button { min-height: 44px; } .touch #speed { bottom: var(--b); left: 50%; transform: translateX(-50%); } #settings > .card { gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+#go [data-do=here] { display: none; } [data-pick=spawn] #go [data-do=here] { display: inline-block; } [data-pick=spawn] #go [data-do=auto], [data-pick=spawn] #go [data-do=self] { display: none !important; }

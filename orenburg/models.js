@@ -2,7 +2,12 @@
 // Vehicles point along −z; y = 0 is the road.
 import * as THREE from 'three';
 import { carShell, carWheel } from './cars.js';
-import { offroadShell, offroadWheel } from './offroad.js';
+import * as brabus from './cars/brabus.js';
+import * as g63 from './cars/g63.js';
+import * as gle from './cars/gle.js';
+import * as m5 from './cars/m5.js';
+import * as maybach from './cars/maybach.js';
+import * as priora from './cars/priora.js';
 
 const M = new THREE.Matrix4();
 
@@ -89,7 +94,10 @@ const SPEC = {
     cabin: { zf0: -2.32, zf1: -1.35, zr0: 2.72, zr1: 2.66, w0: 0.97, w1: 0.86, top: 2.36 }, posts: [0.2, 0.47, 0.74],
     lamps: [0.6, 0.9, 0.56, 0.84], rear: [0.84, 0.95, 0.5, 0.95], grille: [0.42, 0.66], doors: [-1.2, -0.1, 1.0], handles: [-0.3] },
 };
-export const VEHICLES = { sedan: SPEC.sedan, hatch: SPEC.hatch, suv: SPEC.suv, g63: SPEC.g63, sport: SPEC.sport, van: SPEC.van, heli: { name: 'Вертолёт', top: 75, power: 9, L: 8, W: 2.2, r: 0.3, fly: true } };
+/** Cars with their own file. */
+const OWN = { brabus, g63, maybach, priora, gle, m5 };
+for (const k in OWN) SPEC[k] = OWN[k].spec;
+export const VEHICLES = { sedan: SPEC.sedan, hatch: SPEC.hatch, suv: SPEC.suv, ...Object.fromEntries(Object.keys(OWN).map(k => [k, SPEC[k]])), sport: SPEC.sport, van: SPEC.van, heli: { name: 'Вертолёт', top: 75, power: 9, L: 8, W: 2.2, r: 0.3, fly: true } };
 
 function heliParts() {
   const b = { paint: [], glass: [], dark: [], chrome: [], head: [], tail: [] };
@@ -111,9 +119,11 @@ const cache = {};
 function parts(type, level = 2) {
   const key = type + level;
   if (!cache[key]) {
-    const shell = type === 'heli' ? { parts: heliParts() } : (SPEC[type].square ? offroadShell : carShell)(SPEC[type], level), b = shell.parts, geo = { plates: shell.plates };
+    const shell = type === 'heli' ? { parts: heliParts() } : OWN[type] ? OWN[type].build(SPEC[type], level) : carShell(SPEC[type], level), b = shell.parts, geo = { plates: shell.plates };
     for (const k in b) if (b[k].length) geo[k] = merge(b[k]);
-    if (SPEC[type]) { const w = (SPEC[type].square ? offroadWheel : carWheel)(SPEC[type].r, level); geo.wheel = { dark: merge(w.dark), chrome: merge(w.chrome) }; }
+    const join = o => Object.fromEntries(Object.entries(o).map(([k, l]) => [k, merge(l)]));
+    if (OWN[type]) geo.wheels = [false, true].map(back => { const w = OWN[type].wheels(SPEC[type], level, back); return { turn: join(w.turn), fixed: join(w.fixed) }; });
+    else if (SPEC[type]) { const w = join(carWheel(SPEC[type].r, level)); geo.wheels = [0, 1].map(() => ({ turn: w, fixed: {}, both: true })); }
     cache[key] = geo;
   }
   return cache[key];
@@ -125,8 +135,22 @@ export const carMats = {
   chrome: new THREE.MeshStandardMaterial({ color: '#c3c7cb', metalness: 0.9, roughness: 0.25 }),
   head: new THREE.MeshStandardMaterial({ color: '#e8eef2', roughness: 0.15, emissive: '#fff1d0', emissiveIntensity: 0.2 }),
   tail: new THREE.MeshStandardMaterial({ color: '#8a1414', roughness: 0.25, emissive: '#ff1a10', emissiveIntensity: 0.15 }),
+  // Only the detailed cars use these.
+  matt: new THREE.MeshStandardMaterial({ color: '#17181a', metalness: 0.25, roughness: 0.56 }),
+  tint: new THREE.MeshStandardMaterial({ color: '#0a0d0f', metalness: 0.4, roughness: 0.04, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
+  gloss: new THREE.MeshStandardMaterial({ color: '#08090a', metalness: 0.2, roughness: 0.12 }),
+  satin: new THREE.MeshStandardMaterial({ color: '#8d9196', metalness: 0.85, roughness: 0.38 }),
+  rubber: new THREE.MeshStandardMaterial({ color: '#131314', roughness: 0.86 }),
+  seam: new THREE.MeshStandardMaterial({ color: '#050506', roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+  carbon: new THREE.MeshPhysicalMaterial({ color: '#0e0f11', metalness: 0.35, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.08 }),
+  lens: new THREE.MeshStandardMaterial({ color: '#dfe7ec', metalness: 0.1, roughness: 0.04, transparent: true, opacity: 0.16 }),
+  lensr: new THREE.MeshStandardMaterial({ color: '#7a0c10', metalness: 0.1, roughness: 0.06, transparent: true, opacity: 0.5 }),
+  mirror: new THREE.MeshStandardMaterial({ color: '#cfd6da', metalness: 1, roughness: 0.04 }),
+  inner: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
+  trim: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.35 }),
+  paint2: new THREE.MeshPhysicalMaterial({ color: '#0b0c0e', metalness: 0.45, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05 }),
 };
-export const paintMat = color => new THREE.MeshPhysicalMaterial({ color, metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.06 });
+export const paintMat = (color, fine) => new THREE.MeshPhysicalMaterial({ color, metalness: fine ? 0.42 : 0.25, roughness: fine ? 0.34 : 0.42, clearcoat: 1, clearcoatRoughness: fine ? 0.03 : 0.06 });
 
 export function plateTexture(text) {
   const c = document.createElement('canvas');
@@ -146,27 +170,30 @@ export function plateTexture(text) {
   return t;
 }
 
+/** Distance of a wheel's middle from the middle of the car. */
+const hub = (s, i) => s.track ? s.track[i] : s.W / 2 - 0.115;
+
 /** Drivable vehicle: returns { group, wheels, setColor, setPlate, rotor }. */
 export function makeVehicle(type, color, plate) {
-  const geo = parts(type), group = new THREE.Group(), body = new THREE.Group(), paint = paintMat(color), s = VEHICLES[type], wheels = [];
-  const lights = { head: carMats.head.clone(), tail: carMats.tail.clone() };
-  for (const k of ['paint', 'glass', 'dark', 'chrome', 'head', 'tail']) {
+  const geo = parts(type), group = new THREE.Group(), body = new THREE.Group(), paint = paintMat(color, !!OWN[type]), s = VEHICLES[type], wheels = [];
+  const lights = { head: carMats.head.clone(), tail: carMats.tail.clone() }, upper = carMats.paint2.clone();
+  // Two-tone cars: a dark lower body takes a champagne upper half, any other colour a black one.
+  const tone = c => { const p = new THREE.Color(c); upper.color.set(p.r + p.g + p.b < 0.12 ? '#b3a996' : '#0b0c0e'); }, shade = c => s.black && c === '#1b1e22' ? s.black : c; tone(color); paint.color.set(shade(color));
+  for (const k of ['paint', 'paint2', 'glass', 'tint', 'dark', 'matt', 'gloss', 'carbon', 'satin', 'inner', 'trim', 'seam', 'mirror', 'chrome', 'head', 'tail', 'lens', 'lensr']) {
     if (!geo[k]) continue;
-    const m = new THREE.Mesh(geo[k], k === 'paint' ? paint : lights[k] || carMats[k]);
+    const m = new THREE.Mesh(geo[k], k === 'paint' ? paint : k === 'paint2' ? upper : lights[k] || carMats[k]);
     m.castShadow = k === 'paint' || k === 'glass' || k === 'dark';
     body.add(m);
   }
-  if (geo.wheel) for (const [i, z] of s.ax.entries()) for (const k of [1, -1]) {
-    const pivot = new THREE.Group(), w = new THREE.Group();
-    const d = new THREE.Mesh(geo.wheel.dark, carMats.dark);
-    d.castShadow = true;
-    w.add(d, new THREE.Mesh(geo.wheel.chrome, carMats.chrome));
-    pivot.add(w); pivot.position.set(k * (s.W / 2 - 0.115), s.r, z);
+  if (geo.wheels) for (const [i, z] of s.ax.entries()) for (const k of [1, -1]) {
+    const pivot = new THREE.Group(), w = new THREE.Group(), g = geo.wheels[i];
+    for (const [from, to] of [[g.turn, w], [g.fixed, pivot]]) for (const q in from) { const m = new THREE.Mesh(from[q], q === 'paint' ? paint : carMats[q]); m.castShadow = q === 'dark' || q === 'rubber'; if (!g.both) m.scale.x = k; to.add(m); }
+    pivot.add(w); pivot.position.set(k * hub(s, i), s.r, z);
     group.add(pivot);
     wheels.push({ pivot, w, front: i === 0 });
   }
   group.add(body);
-  const out = { group, body, wheels, lights, type, spec: s, setColor: c => paint.color.set(c) };
+  const out = { group, body, wheels, lights, type, spec: s, setColor: c => { paint.color.set(shade(c)); tone(c); } };
   if (!s.fly) {
     const mat = new THREE.MeshBasicMaterial({ map: plateTexture(plate), color: '#cfcfcf' }), g = new THREE.PlaneGeometry(0.52, 0.112);
     const front = new THREE.Mesh(g, mat), rear = new THREE.Mesh(g, mat);
@@ -193,8 +220,8 @@ export class Fleet {
     this.sets = {};
     this.paint = paintMat('#ffffff');
     for (const type of types) {
-      const g = parts(type, 1), s = SPEC[type], wheel = k => s.ax.flatMap(z => [1, -1].map(x => [g.wheel[k], at(x * (s.W / 2 - 0.115), s.r, z)]));
-      const geo = { paint: g.paint, glass: g.glass, dark: merge([[g.dark], ...wheel('dark')]), chrome: merge([[g.chrome], ...wheel('chrome')]), head: g.head, tail: g.tail };
+      const g = parts(type, 1), s = SPEC[type], wheel = k => s.ax.flatMap((z, i) => [1, -1].filter(() => g.wheels[i].turn[k]).map(x => [g.wheels[i].turn[k], at(x * hub(s, i), s.r, z, 0, x < 0 && !g.wheels[i].both ? Math.PI : 0)]));
+      const geo = { paint: g.paint, glass: g.glass, dark: merge([[g.dark], ...wheel('dark')]), chrome: merge([...(g.chrome ? [[g.chrome]] : []), ...wheel('chrome')]), head: g.head, tail: g.tail }; for (const k of ['paint2', 'satin']) if (g[k]) geo[k] = g[k];
       this.sets[type] = Object.entries(geo).map(([k, gg]) => {
         const m = new THREE.InstancedMesh(gg, k === 'paint' ? this.paint : carMats[k], count);
         m.frustumCulled = false; m.count = 0; m.castShadow = k === 'paint' || k === 'dark';
@@ -221,7 +248,7 @@ export class Fleet {
 export function parkedGeometry() {
   const g = parts('sedan', 0), s = SPEC.sedan;
   return merge([[g.paint, at(0, 0, 0), '#ffffff'], [g.glass, at(0, 0, 0), '#15191d'], [g.dark, at(0, 0, 0), '#141414'], [g.head, at(0, 0, 0), '#c9ced2'], [g.tail, at(0, 0, 0), '#7a1212'],
-    ...s.ax.flatMap(z => [1, -1].flatMap(x => [[g.wheel.dark, at(x * (s.W / 2 - 0.115), s.r, z), '#161616'], [g.wheel.chrome, at(x * (s.W / 2 - 0.115), s.r, z), '#8d9195']]))]);
+    ...s.ax.flatMap(z => [1, -1].flatMap(x => [[g.wheels[0].turn.dark, at(x * (s.W / 2 - 0.115), s.r, z), '#161616'], [g.wheels[0].turn.chrome, at(x * (s.W / 2 - 0.115), s.r, z), '#8d9195']]))]);
 }
 
 export function streetGeometry() {
@@ -295,15 +322,6 @@ export function buildLandmarks(city, scene, mats, geo) {
     ...Array.from({ length: 8 }, (_, i) => [box(1.4, 6, 0.3), at(Math.sin(i * Math.PI / 4 + Math.PI / 8) * 7.5, 7.5, Math.cos(i * Math.PI / 4 + Math.PI / 8) * 7.5, 0, i * Math.PI / 4 + Math.PI / 8), '#2b3c48'])], crescent(0, 26.8, 0, 1.6));
   add(-491, -129, 0, minaret(36, 3.4), crescent(0, 36, 0, 1.4));
 
-  // Clock tower over the guardhouse, embankment.
-  set(578, 1616, 8);
-  const tower = [[box(6.4, 15, 6.4), at(0, 7.5, 0), BRICK], [box(7, 0.6, 7), at(0, 15.2, 0), WHITE], [box(5.6, 6.5, 5.6), at(0, 18.6, 0), BRICK], [box(6.2, 0.5, 6.2), at(0, 22, 0), WHITE], [cyl(4.1, 6, 4, 0.1), at(0, 25.2, 0, 0, Math.PI / 4), '#4a4f55']];
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2, s = Math.sin(a), c = Math.cos(a);
-    tower.push([cyl(1.9, 0.2, 24), at(s * 2.85, 18.7, c * 2.85, Math.PI / 2, 0, -a), '#f3efe2'], [box(0.16, 1.4, 0.1), at(s * 2.98, 19.2, c * 2.98, 0, a), '#222'], [box(0.9, 0.16, 0.1), at(s * 2.98 + c * 0.4, 18.7, c * 2.98 - s * 0.4, 0, a), '#222']);
-    tower.push([box(1.5, 3, 0.2), at(s * 3.2, 9, c * 3.2, 0, a), '#37302c']);
-  }
-  add(564, 1612, 0.33, tower, [[new THREE.SphereGeometry(0.35, 10, 8), at(0, 28.4, 0)]]);
 
   // St Nicholas cathedral.
   set(1454, 408, 13);
@@ -326,28 +344,9 @@ export function buildLandmarks(city, scene, mats, geo) {
   // Observation tower.
   add(955, 1481, 0, [[cyl(3, 14, 8, 2.4), at(0, 7, 0), BRICK], [cyl(3.6, 1.2, 8), at(0, 14.5, 0), STONE]]);
 
-  // Chkalov monument at the top of the stairs to the river.
-  add(442, 1712, -0.33, [[cyl(4.5, 0.6, 24), at(0, 0.3, 0), STONE], [cyl(1.5, 7, 16, 1.2), at(0, 3.9, 0), '#86594c'], [loft([[-0.35, 8.6, 11.4, 0.4], [0, 8.5, 11.7, 0.62], [0.35, 8.6, 11.4, 0.4]], 2.5), at(0, 0, 0), '#4d4a40'],
-    [cyl(0.24, 1.9, 8), at(0.25, 8.2, 0), '#4d4a40'], [cyl(0.24, 1.9, 8), at(-0.25, 8.2, 0), '#4d4a40'], [new THREE.SphereGeometry(0.36, 12, 10), at(0, 12.1, 0), '#4d4a40'], [cyl(0.18, 1.8, 8), at(0.75, 10.4, 0, 0.3, 0, 0.35), '#4d4a40'], [cyl(0.18, 1.8, 8), at(-0.75, 10.4, 0, 0.3, 0, -0.35), '#4d4a40']]);
 
   // Pedestrian bridge "Europe–Asia": deck, pylons, cables.
   const A = new THREE.Vector3(455, 0, 1769), B = new THREE.Vector3(528, 0, 1961), len = A.distanceTo(B), yaw = Math.atan2(B.x - A.x, B.z - A.z), mid = A.clone().lerp(B, 0.5);
-  const br = [[box(6.4, 0.7, len), at(0, 7.4, 0), STONE]];
-  for (const k of [1, -1]) {
-    br.push([box(0.12, 1.1, len), at(k * 3.1, 8.2, 0), BLUE], [box(5, 7.2, 1.6), at(0, 3.6, k * 62), STONE], [box(8, 0.8, 0.8), at(0, 24, k * 62), WHITE]);
-    for (const x of [3.6, -3.6]) {
-      br.push([box(0.8, 25, 0.9), at(x, 12.5, k * 62), WHITE]);
-      const n = 26;
-      for (let i = 0; i < n; i++) {
-        const z0 = 62 * k * (1 - i / n), z1 = 62 * k * (1 - (i + 1) / n), f = z => 9 + 15 * (z / 62) ** 2, dy = f(z1) - f(z0), dz = z1 - z0;
-        br.push([box(0.14, 0.14, Math.hypot(dy, dz) + 0.05), at(x * 0.88, (f(z0) + f(z1)) / 2, (z0 + z1) / 2, -Math.atan2(dy, dz) + (dz < 0 ? Math.PI : 0)), '#6d7378']);
-        if (i % 2) br.push([box(0.05, f(z1) - 8, 0.05), at(x * 0.88, (f(z1) + 8) / 2, z1), '#6d7378']);
-      }
-      const e = len / 2 - 62, l = Math.hypot(e, 16);
-      br.push([box(0.14, 0.14, l), at(x * 0.88, 16, k * (62 + e / 2), k * Math.atan2(16, e)), '#6d7378']);
-    }
-  }
-  add(mid.x, mid.z, yaw, br);
 
   // Cable car next to the bridge.
   const E = new THREE.Vector3(500, 0, 1670), S = new THREE.Vector3(551, 0, 1922);
@@ -387,27 +386,30 @@ export const PLACES = [
 ].map(([name, x, z]) => ({ name, x, z }));
 
 /** Branching tree for close views: limbs of wood and cards of fine twigs or leaves. */
+/** Three habits of growth: broad elm, slim linden or birch, low round maple. */
+const HABITS = [{ trunk: 3, r: 0.19, lean: 0.5, lift: 0.18, limbs: 5, keep: 0.58 }, { trunk: 4.1, r: 0.16, lean: 0.3, lift: 0.3, limbs: 6, keep: 0.47 }, { trunk: 2.5, r: 0.18, lean: 0.62, lift: 0.26, limbs: 5, keep: 0.56 }];
 export function treeGeometry(seed) {
-  let n = seed;
+  const habit = HABITS[seed % 3]; let n = seed;
   const rnd = () => (n = n * 16807 % 2147483647) / 2147483647;
   const limbs = [], cards = [], up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
   const grow = (p, dir, len, r, level) => {
-    const end = p.clone().addScaledVector(dir, len), r2 = r * (level ? 0.55 : 0.72), g = new THREE.CylinderGeometry(r2, r, len, level > 1 ? 4 : 7, 1, true);
+    const end = p.clone().addScaledVector(dir, len), r2 = r * (level ? 0.55 : 0.72), g = new THREE.CylinderGeometry(r2, r, len, [9, 6, 4, 3][level], level ? 1 : 5, true);
+    if (!level) { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const y = q.getY(i) + len / 2, a = Math.atan2(q.getZ(i), q.getX(i)), k = 1 + 0.75 * Math.exp(-y * 3.2) * (1 + 0.35 * Math.sin(a * 4 + seed)); q.setX(i, q.getX(i) * k + Math.sin(y * 1.1 + seed) * 0.05 * Math.sin(y / len * Math.PI)); q.setZ(i, q.getZ(i) * k); } } // roots and a slight bend
     limbs.push([g, new THREE.Matrix4().compose(p.clone().lerp(end, 0.5), q.setFromUnitVectors(up, dir), new THREE.Vector3(1, 1, 1))]);
     if (level > 1) for (let k = 0; k < 2; k++) {
       const s = 1.5 + rnd() * 0.9, c = new THREE.PlaneGeometry(s, s).translate(0, s * 0.42, 0), d = dir.clone().add(new THREE.Vector3(rnd() - 0.5, 0.25, rnd() - 0.5).multiplyScalar(0.7)).normalize();
       cards.push([c, new THREE.Matrix4().compose(p.clone().lerp(end, 0.3 + k * 0.6), q.setFromUnitVectors(up, d).clone().multiply(new THREE.Quaternion().setFromAxisAngle(up, rnd() * 6)), new THREE.Vector3(1, 1, 1))]);
     }
     if (level > 2) return;
-    const count = level ? 3 : 5;
+    const count = level ? 3 : habit.limbs;
     for (let i = 0; i < count; i++) {
-      const a = (i + rnd() * 0.6) / count * Math.PI * 2, tilt = (level ? 0.55 : 0.5) + rnd() * 0.35, side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-      grow(p.clone().lerp(end, i ? 0.55 + 0.45 * rnd() : 1), dir.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(side, Math.sin(tilt)).add(new THREE.Vector3(0, 0.18, 0)).normalize(), len * (0.58 + rnd() * 0.2), r2 * 0.8, level + 1);
+      const a = (i + rnd() * 0.6) / count * Math.PI * 2, tilt = (level ? 0.55 : habit.lean) + rnd() * 0.35, side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      grow(p.clone().lerp(end, i ? 0.55 + 0.45 * rnd() : 1), dir.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(side, Math.sin(tilt)).add(new THREE.Vector3(0, habit.lift, 0)).normalize(), len * (habit.keep + rnd() * 0.2), r2 * 0.8, level + 1);
     }
   };
-  grow(new THREE.Vector3(0, -0.1, 0), new THREE.Vector3((rnd() - 0.5) * 0.1, 1, (rnd() - 0.5) * 0.1).normalize(), 3, 0.19, 0);
+  grow(new THREE.Vector3(0, -0.1, 0), new THREE.Vector3((rnd() - 0.5) * 0.1, 1, (rnd() - 0.5) * 0.1).normalize(), habit.trunk, habit.r, 0);
   const twigs = new THREE.BufferGeometry(), P = [], N = [], U = [], v = new THREE.Vector3();
-  for (const [g, m] of cards) { const t = g.toNonIndexed(); for (let i = 0; i < t.attributes.position.count; i++) { v.fromBufferAttribute(t.attributes.position, i).applyMatrix4(m); P.push(v.x, v.y, v.z); v.y -= 4; v.normalize(); N.push(v.x, Math.abs(v.y) * 0.6 + 0.4, v.z); U.push(t.attributes.uv.getX(i), t.attributes.uv.getY(i)); } }
+  for (const [g, m] of cards) { const t = g.toNonIndexed(); for (let i = 0; i < t.attributes.position.count; i++) { v.fromBufferAttribute(t.attributes.position, i).applyMatrix4(m); P.push(v.x, v.y, v.z); v.y -= 4; v.normalize(); N.push(v.x, Math.abs(v.y) * 0.6 + 0.4, v.z); U.push(2 + t.attributes.uv.getX(i), t.attributes.uv.getY(i)); } }
   twigs.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); twigs.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); twigs.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   return { limbs: merge(limbs), twigs };
 }
@@ -424,46 +426,7 @@ export function furnitureGeometry() {
   return { lantern, lamp, bench };
 }
 
-/** Yard of «Город еды» after photos: two rows of pavilions under one light gallery roof, yellow roof letters, thujas, a yellow crossing. */
-export function foodCity(city, scene, mats, street) {
-  // Grid of the pavilions: u = −1…2 along the rows, v = 0…1 across.
-  const A = [4967.1, -6988.3], U = [-21.6, -23.5], V = [-23.6, 22.2], LU = Math.hypot(...U), yaw = Math.atan2(-U[1], U[0]), P = (u, v) => [A[0] + U[0] * u + V[0] * v, A[1] + U[1] * u + V[1] * v];
-  const solid = [], lamp = [], iron = '#23272a', yellow = '#f0b90f';
-  const put = (list, u, v, parts) => { const [x, z] = P(u, v), M0 = at(x - A[0], 0, z - A[1], 0, yaw); for (const [g, m, c] of parts) list.push([g, M0.clone().multiply(m || new THREE.Matrix4()), c]); };
-  // Gallery between the rows.
-  const len = LU * 3 + 22, wide = 12.5;
-  put(solid, 0.5, 0.5, [[box(len, 0.3, wide), at(0, 9.9, 0), '#d2b584'], [box(len + 0.4, 0.5, 0.25), at(0, 9.8, wide / 2), iron], [box(len + 0.4, 0.5, 0.25), at(0, 9.8, -wide / 2), iron]]);
-  for (let i = 0; i <= 15; i++) { const x = -len / 2 + 0.3 + (len - 0.6) * i / 15; put(solid, 0.5, 0.5, [[box(0.18, 0.35, wide), at(x, 9.5, 0), iron], ...(i % 3 ? [] : [[box(0.25, 9.6, 0.25), at(x, 4.8, wide / 2 - 0.6), iron], [box(0.25, 9.6, 0.25), at(x, 4.8, 0.6 - wide / 2), iron]])]); put(lamp, 0.5, 0.5, [-3, 0, 3].map(z => [new THREE.SphereGeometry(0.13, 8, 6), at(x, 8.4 - Math.abs(z) * 0.1, z)])); }
-  put(solid, 0.5, 0.5, [[lathe([[2.8, 0], [2.9, 0.5], [2.6, 0.55], [2.4, 0.5], [2.3, 0.3], [0.5, 0.3], [0.4, 1.5], [1.3, 1.8], [1.35, 1.92], [0.3, 1.85], [0.2, 2.6], [0, 2.7]], 32), at(0, 0, 0), '#b9b2a6'], [cyl(2.35, 0.05, 32), at(0, 0.34, 0), '#9fb9c6']]);
-  // Yellow tables in the gallery and along the fronts, thujas by the glass.
-  const table = (u, v) => put(solid, u, v, [[cyl(0.45, 0.05, 14), at(0, 0.76, 0), yellow], [cyl(0.05, 0.75, 6), at(0, 0.38, 0), iron], ...[0, 1, 2, 3].map(i => [cyl(0.19, 0.46, 10), at(Math.cos(i * 1.571) * 0.85, 0.23, Math.sin(i * 1.571) * 0.85), yellow])]);
-  for (let i = 0; i < 12; i++) if (i < 5 || i > 6) { table(-1.2 + i * 0.31, 0.44); table(-1.05 + i * 0.31, 0.56); }
-  const thuja = (u, v, h) => put(solid, u, v, [[cyl(0.42, h * 0.55, 9, 0.5), at(0, h * 0.3, 0), '#39502f'], [cyl(0.5, h * 0.62, 9, 0.03), at(0, h * 0.78, 0), '#415a35'], [cyl(0.34, 0.35, 10, 0.4), at(0, 0.17, 0), '#4a4a48']]);
-  for (let i = 0; i < 16; i++) for (const v of [-0.5, 1.5]) if (i % 4) thuja(-1.36 + i * 0.25, v, 2.3 + (i * 7 % 5) * 0.12);
-  // Crossing from the car park.
-  for (let i = 0; i < 12; i++) put(solid, -1.72, 0.5, [[box(5, 0.03, 0.55), at(0, 0.03, (i - 5.5) * 1.1), i % 2 ? '#e9e9e4' : yellow]]);
-  // Strings of bulbs along the roof edges, lanterns below.
-  for (const v of [-0.33, 1.33]) for (let i = 0; i < 90; i++) put(lamp, -1.42 + i * 3.84 / 89, v, [[new THREE.SphereGeometry(0.07, 6, 4), at(0, 9.25 - Math.sin(i / 8 * Math.PI) ** 2 * 0.35, 0)]]);
-  for (let i = 0; i < 6; i++) for (const v of [-0.62, 1.62]) { put(solid, -1.5 + i * 0.8, v, [[street.lantern, null, iron]]); put(lamp, -1.5 + i * 0.8, v, [[street.lamp]]); }
-  // Roof letters on a truss, towards the car park and towards the road.
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 160;
-  const g2 = c.getContext('2d'); g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillStyle = '#fff'; g2.font = '800 128px "Unbounded", sans-serif';
-  let s = 128; while (g2.measureText('РЫНОК ЕДЫ').width > 1000 && (s -= 4) > 40) g2.font = `800 ${s}px "Unbounded", sans-serif`;
-  g2.fillText('РЫНОК ЕДЫ', 512, 84);
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
-  const face = new THREE.MeshStandardMaterial({ color: '#f5b80c', alphaMap: t, alphaTest: 0.5, roughness: 0.5, emissive: '#f5b80c', emissiveIntensity: 0.25 }), edge = face.clone(); edge.color.set('#8a6505'); edge.emissiveIntensity = 0.1;
-  const g = new THREE.Group(); g.position.set(A[0], 0, A[1]);
-  for (const [u, v, turn] of [[-1.36, 0.5, 0], [0.5, -0.3, 1]]) {
-    const [x, z] = P(u, v), q = new THREE.Group(), dir = turn ? [-V[0], -V[1]] : [-U[0], -U[1]];
-    q.position.set(x - A[0], 11.9, z - A[1]); q.rotation.y = Math.atan2(dir[0], dir[1]);
-    for (let k = 0; k < 7; k++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(15, 2.34), k < 6 ? edge : face); m.position.z = k * 0.05; m.castShadow = k === 6; q.add(m); }
-    const back = new THREE.Mesh(merge([[box(14.5, 0.09, 0.09), at(0, 0.6, -0.1), iron], [box(14.5, 0.09, 0.09), at(0, -0.6, -0.1), iron], ...Array.from({ length: 8 }, (_, i) => [box(0.09, 3.4, 0.09), at(-7.2 + i * 2.06, -0.9, -0.12), iron])]), mats.furniture);
-    q.add(back); g.add(q);
-  }
-  const a = new THREE.Mesh(merge(solid), mats.furniture), b = new THREE.Mesh(merge(lamp), mats.bulb);
-  a.castShadow = a.receiveShadow = true; g.add(a, b); scene.add(g);
-  return g;
-}
+/** Yard of «Город еды» after photos of November 2021: open lanes between eight pavilions and the gate with the egg; tables, trees and sails after the picture of the project. */
 
 /** River side of the embankment: stone balustrade with iron railings, following the two riverside walks. */
 export function embankment(city, scene, mats) {

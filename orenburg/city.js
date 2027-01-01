@@ -1,6 +1,7 @@
 // The city: map data, geometry, collisions and routing.
 // World axes: x = east, y = up, z = south, in metres. Data files use decimetres with y = north.
 import * as THREE from 'three';
+import { farColours } from './facade.js';
 
 export const TILE = 400;
 const WIDTH = [15, 14, 11, 9, 7.5, 6.5, 6, 4.5];
@@ -62,8 +63,9 @@ export class Mesher {
   }
 }
 
-/** Flat ribbon along a line of [x, y, z] points, mitred at corners. */
-function ribbon(m, pts, left, right = -left, lift = 0) {
+/** Flat ribbon along a line of [x, y, z] points, mitred at corners. `tag(i)` gives [metres along, code] for the shader. */
+function ribbon(m, pts, left, right = -left, lift = 0, tag = null) {
+  const half = (left - right) / 2, mid = (left + right) / 2, bare = m.extra ? [0, 0, 0, 1] : undefined;
   let prev = -1;
   for (let i = 0; i < pts.length; i++) {
     const a = pts[Math.max(i - 1, 0)], b = pts[i], c = pts[Math.min(i + 1, pts.length - 1)];
@@ -77,18 +79,18 @@ function ribbon(m, pts, left, right = -left, lift = 0) {
     if (tl < 0.2) { tx = ux; tz = uz; } else { tx /= tl; tz /= tl; }
     const k = 1 / Math.max(tx * ux + tz * uz, 0.6); // limits spikes at hairpins
     const nx = tz * k, nz = -tx * k; // points left of travel
-    const v = m.vertex(b[0] + nx * left, b[1] + lift, b[2] + nz * left, 0, 1, 0);
-    m.vertex(b[0] + nx * right, b[1] + lift, b[2] + nz * right, 0, 1, 0);
+    const t = tag?.(i), v = m.vertex(b[0] + nx * left, b[1] + lift, b[2] + nz * left, 0, 1, 0, null, t ? [left - mid, half, ...t] : bare);
+    m.vertex(b[0] + nx * right, b[1] + lift, b[2] + nz * right, 0, 1, 0, null, t ? [right - mid, half, ...t] : bare);
     if (prev >= 0) { m.tri(prev, prev + 1, v); m.tri(prev + 1, v + 1, v); }
     prev = v;
   }
 }
 
 function disc(m, x, y, z, r, sides = 12) {
-  const c = m.vertex(x, y, z, 0, 1, 0);
+  const c = m.vertex(x, y, z, 0, 1, 0, null, [0, r, 0, 1]);
   for (let i = 0; i <= sides; i++) {
     const a = i / sides * Math.PI * 2;
-    m.vertex(x + Math.cos(a) * r, y, z - Math.sin(a) * r, 0, 1, 0);
+    m.vertex(x + Math.cos(a) * r, y, z - Math.sin(a) * r, 0, 1, 0, null, [r, r, 0, 1]);
     if (i) m.tri(c, c + i, c + i + 1);
   }
 }
@@ -280,7 +282,7 @@ export class City {
         const flush = () => { if (run.length > 3) heap(run, seed + side); run = []; };
         for (let s = 1; s < len; s += 2.1) {
           const q = point(s), nx = -q.dz * side, nz = q.dx * side, x = q.x + nx * half, z = q.z + nz * half;
-          if (!mine(x, z) || q.y > 0.05 || blocked(x, z, own) || hash(seed + s * 0.37 + side) < 0.06 || this.plot(x + nx, z + nz)) flush(); else run.push([x, z, nx, nz]);
+          if (!mine(x, z) || q.y > 0.05 || blocked(x, z, own) || hash(seed + s * 0.37 + side) < 0.06 || this.plot(x + nx, z + nz) || this.yard?.(x + nx, z + nz)) flush(); else run.push([x, z, nx, nz]);
         }
         flush();
       }
@@ -445,55 +447,105 @@ export class City {
     const chunks = new Map();
     const chunk = (x, z) => {
       const key = Math.floor(x / 1600) + ',' + Math.floor(z / 1600);
-      if (!chunks.has(key)) chunks.set(key, { walk: new Mesher(), prom: new Mesher(), rail: new Mesher(), side: new Mesher(), road: new Mesher(), mark: new Mesher(), deck: new Mesher(), wall: new Mesher(), deckMark: new Mesher() });
+      if (!chunks.has(key)) chunks.set(key, { walk: new Mesher(4), prom: new Mesher(4), rail: new Mesher(), side: new Mesher(4), road: new Mesher(4), mark: new Mesher(4), deck: new Mesher(4), wall: new Mesher(), deckMark: new Mesher(4) });
       return chunks.get(key);
     };
     const flat = p => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], 0, p[i * 2 + 1]]);
-    for (const w of this.walks) ribbon(chunk(w.p[0], w.p[1])[w.wide ? 'prom' : 'walk'], flat(w.p), w.wide ? 5 : 1.1);
+    for (const w of this.walks) ribbon(chunk(w.p[0], w.p[1])[w.wide ? 'prom' : 'walk'], flat(w.p), w.wide ? 5 : 1.1, undefined, 0, () => [0, 1]);
     for (const r of this.rails) {
       const c = chunk(r[0], r[1]);
       ribbon(c.rail, flat(r), 1.6);
       ribbon(c.mark, flat(r), 0.82, 0.7); ribbon(c.mark, flat(r), -0.7, -0.82);
     }
+    const size = this.nodeSizes();
+    // Crossroads lie under the streets, whose ragged edges open onto them.
+    this.nodes.forEach((n, i) => {
+      if (this.degree[i] < 1 || !n.out.length) return;
+      const r = size[i], c = chunk(n.x, n.z);
+      disc(n.h > 0.05 ? c.deck : c.road, n.x, n.h, n.z, r);
+      if (n.h <= 0.05 && n.out.some(o => o.e.cls >= 1 && o.e.cls <= 6)) disc(c.side, n.x, 0, n.z, r + 2.4);
+    });
     for (const e of this.edges) {
-      const c = chunk(e.p[0], e.p[1]), up = e.ha > 0.05 || e.hb > 0.05 || e.bridge;
-      let pts = flat(e.p);
-      if (up) {
-        const n = Math.max(1, Math.ceil(e.len / 6));
-        const stops = [...new Set([...e.at, ...Array.from({ length: n }, (_, i) => e.len * i / n)])].sort((a, b) => a - b);
-        pts = stops.map(s => { const q = this.at(e, s); return [q.x, q.y, q.z]; });
-      }
-      const half = e.w / 2, mark = up ? c.deckMark : c.mark;
-      if (e.cls >= 1 && e.cls <= 6 && !up) ribbon(c.side, pts, half + 2.4);
-      ribbon(up ? c.deck : c.road, pts, half);
+      const c = chunk(e.p[0], e.p[1]), up = e.ha > 0.05 || e.hb > 0.05 || e.bridge, half = e.w / 2, crossA = this.degree[e.a] > 2, crossB = this.degree[e.b] > 2;
+      // Extra rows near junctions: ruts and lanes fade out there.
+      const from = crossA ? size[e.a] : -9, to = crossB ? e.len - size[e.b] : e.len + 9, n = up ? Math.max(1, Math.ceil(e.len / 6)) : 0;
+      const stops = [...new Set([...e.at, ...Array.from({ length: n }, (_, i) => e.len * i / n), ...[from, from + 7, to - 7, to].filter(s => s > 0.5 && s < e.len - 0.5)])].sort((a, b) => a - b);
+      const pts = stops.map(s => { const q = this.at(e, s); return [q.x, q.y, q.z]; }), lanes = e.w >= 14 ? (e.way ? 2 : 4) : e.w < 5 || e.way ? 1 : 2;
+      const open = s => Math.min(Math.max(Math.min(s - from, to - s) / 7, 0), 1);
+      const mark = up ? c.deckMark : c.mark;
+      if (e.cls >= 1 && e.cls <= 6 && !up) ribbon(c.side, pts, half + 2.4, undefined, 0, i => [stops[i], 1]);
+      ribbon(up ? c.deck : c.road, pts, half, undefined, 0, i => [stops[i] + e.id % 97, lanes + 0.9 * open(stops[i])]);
       if (up) this.#walls(c.wall, pts, half);
       if (e.cls <= 3 && e.len > 14) {
-        const gapA = this.degree[e.a] > 2 ? half + 3 : 0, gapB = this.degree[e.b] > 2 ? half + 3 : 0;
+        // Crossings for walkers where big streets meet.
+        const busy = i => this.nodes[i].out.filter(o => o.e.cls <= 3).length > 2, zebra = (node, s, dir) => {
+          if (up || e.len < 34 || this.degree[node] < 3 || !busy(node)) return false;
+          const q = [s + dir * 1.2, s + dir * 5].map(t => { const a = this.at(e, t); return [a.x, a.y, a.z]; });
+          ribbon(mark, dir > 0 ? q : q.reverse(), half - 0.35, undefined, 0, () => [0, 9]);
+          return true;
+        };
+        const zA = zebra(e.a, size[e.a], 1), zB = zebra(e.b, e.len - size[e.b], -1);
+        const gapA = zA ? size[e.a] + 7.5 : crossA ? half + 3 : 0, gapB = zB ? size[e.b] + 7.5 : crossB ? half + 3 : 0;
         const lineAt = (from, to, off, w) => {
           const seg = [];
           for (let s = from; ; s = Math.min(s + 6, to)) { const q = this.at(e, s); seg.push([q.x, q.y, q.z]); if (s >= to) break; }
-          ribbon(mark, seg, off + w, off - w, up ? 0.03 : 0);
+          if (to > from) ribbon(mark, seg, off + w, off - w, up ? 0.03 : 0);
         };
         if (!e.way) {
           if (e.w >= 14) { lineAt(gapA, e.len - gapB, 0.2, 0.07); lineAt(gapA, e.len - gapB, -0.2, 0.07); }
           else for (let s = gapA; s + 3 < e.len - gapB; s += 9) lineAt(s, s + 3, 0, 0.08);
         }
         if (e.w >= 14) for (const off of e.way ? [0] : [e.w / 4, -e.w / 4]) for (let s = gapA; s + 3 < e.len - gapB; s += 9) lineAt(s, s + 3, off, 0.07);
+        // Stop lines on the side of arriving cars.
+        const stop = (s, side) => { const q = this.at(e, s), w = e.way ? half - 0.4 : half / 2 - 0.3, o = e.way ? 0 : side * (half / 2), a = [q.x + q.dz * (o + w), q.y, q.z - q.dx * (o + w)], b = [q.x + q.dz * (o - w), q.y, q.z - q.dx * (o - w)]; ribbon(mark, [a, b], 0.2); };
+        if (zA && e.way !== 1) stop(size[e.a] + 6.4, 1);
+        if (zB && e.way !== 2) stop(e.len - size[e.b] - 6.4, -1);
       }
     }
-    this.nodes.forEach((n, i) => {
-      if (this.degree[i] < 1) return;
-      let r = 0, side = false;
-      for (const o of n.out) { r = Math.max(r, o.e.w / 2); side ||= o.e.cls >= 1 && o.e.cls <= 6; }
-      if (!r) return;
-      const c = chunk(n.x, n.z);
-      disc(n.h > 0.05 ? c.deck : c.road, n.x, n.h, n.z, r);
-      if (side && n.h <= 0.05) disc(c.side, n.x, 0, n.z, r + 2.4);
-    });
     for (const c of chunks.values()) {
       add(c.walk, mats.walk, -13); add(c.prom, mats.promenade, -12.5); add(c.rail, mats.rail, -11); add(c.side, mats.side, -10);
       add(c.road, mats.road, -9); add(c.mark, mats.mark, -8);
       add(c.deck, mats.deck, 0); add(c.wall, mats.wall, 0); add(c.deckMark, mats.deckMark, 1);
+    }
+  }
+
+  /** Radius of the paved circle at every node. */
+  nodeSizes() {
+    return this.sizes ||= this.nodes.map(n => n.out.reduce((r, o) => Math.max(r, o.e.w / 2), 0));
+  }
+
+  /** Kerb stones with a slope of pavement behind them; they sink to the ground at crossings and side streets. */
+  #kerbs(t, m) {
+    const size = this.nodeSizes(), x0 = t.i * TILE, z0 = t.j * TILE, seen = new Set();
+    const near = (x, z) => this.cells.get(Math.floor(x / 60) + ',' + Math.floor(z / 60)) || [];
+    for (let x = x0; x < x0 + TILE + 60; x += 60) for (let z = z0; z < z0 + TILE + 60; z += 60) for (const e of near(x, z)) {
+      if (seen.has(e)) continue; seen.add(e);
+      const c = this.at(e, e.len / 2);
+      if (e.cls < 1 || e.cls > 6 || e.len < 9 || e.ha > 0.05 || e.hb > 0.05 || e.bridge || Math.floor(c.x / TILE) !== t.i || Math.floor(c.z / TILE) !== t.j) continue;
+      const half = e.w / 2, from = this.degree[e.a] > 2 ? size[e.a] + 1 : 0, to = e.len - (this.degree[e.b] > 2 ? size[e.b] + 1 : 0), steps = Math.max(2, Math.ceil((to - from) / 3.2));
+      if (to - from < 5) continue;
+      const others = new Set(); for (let s = from; s <= to; s += 30) { const q = this.at(e, s); for (const o of near(q.x, q.z)) if (o !== e) others.add(o); }
+      const list = [...others].map(o => ({ o, box: o.box ||= bounds(o.p) }));
+      const covered = (x, z) => list.some(({ o, box }) => {
+        const r = o.w / 2 + 0.9; if (x < box[0] - r || x > box[2] + r || z < box[1] - r || z > box[3] + r) return false;
+        for (let k = 2; k < o.p.length; k += 2) { const ax = o.p[k - 2], az = o.p[k - 1], dx = o.p[k] - ax, dz = o.p[k + 1] - az, u = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0), 1); if ((x - ax - dx * u) ** 2 + (z - az - dz * u) ** 2 < r * r) return true; }
+        return false;
+      });
+      for (const side of [1, -1]) {
+        const row = Array.from({ length: steps + 1 }, (_, k) => { const s = from + (to - from) * k / steps, q = this.at(e, s), nx = q.dz * side, nz = -q.dx * side; return { s, q, nx, nz, x: q.x + nx * half, z: q.z + nz * half }; });
+        row.forEach((r, k) => { r.off = covered(r.x, r.z); });
+        let prev = -1, last = null;
+        row.forEach((r, k) => {
+          if (r.off) { prev = -1; return; }
+          const open = k === 0 && from > 0 || k === steps && to < e.len || row[k - 1]?.off || row[k + 1]?.off, h = open ? 0.015 : 0.13;
+          // Straight stretches need no rows in between.
+          if (last && !open && k < steps && !row[k + 1].off && prev >= 0 && Math.abs(r.q.dx * last.q.dz - r.q.dz * last.q.dx) < 1e-4 && Math.abs(r.q.dx * row[k + 1].q.dz - r.q.dz * row[k + 1].q.dx) < 1e-4 && !last.open && !row[k + 2]?.off && k + 1 < steps) return;
+          const v = m.p.length / 3, { nx, nz } = r, at = (o, y, a, up) => m.vertex(r.x + nx * o, y, r.z + nz * o, nx * a, up, nz * a, null, [o, 0, r.s, 1]);
+          at(-0.02, 0, -1, 0.1); at(0, h, -1, 0.1); at(0, h, 0, 1); at(0.17, h, 0, 1); at(0.21, h - 0.012, 0.05, 1); at(1.25, 0.004, 0.1, 1);
+          if (prev >= 0) for (const a of [0, 2, 4]) { const i = prev + a, j = v + a; side > 0 ? m.i.push(i, i + 1, j, i + 1, j + 1, j) : m.i.push(i, j, i + 1, i + 1, j, j + 1); }
+          prev = v; last = r; r.open = open;
+        });
+      }
     }
   }
 
@@ -533,6 +585,8 @@ export class City {
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     }
+    const kerbs = new Mesher(4); this.#kerbs(t, kerbs);
+    if (!kerbs.empty) { const mesh = new THREE.Mesh(kerbs.geometry(), mats.kerb); mesh.receiveShadow = true; group.add(mesh); }
     const o = new THREE.Object3D();
     const instances = (list, step, parts, place) => {
       if (!list.length) return;
@@ -566,7 +620,9 @@ const TAR = new THREE.Color('#77756f');
 
 /** `info` per vertex: metres along the wall, metres up, window style, height × 10 + random seed. Roofs have style −1. */
 /** Colour fields of a distant wall, so that a house keeps its colours before the detailed one appears: [from, to, bottom, top, colour]. */
-function painted(spec, h, bays, k, wall) {
+function painted(spec, h, bays, k, wall, l, back, gable, flip) {
+  const known = spec?.scheme && farColours(spec, h, l, back, gable);
+  if (known) return flip < 0 ? known : known.map(([a, e, y0, y1, c]) => [1 - e, 1 - a, y0, y1, c]);
   if (!spec?.accent || !spec.scheme) return [[0, 1, 0, h, wall]];
   const c = new THREE.Color(spec.accent), storey = h / spec.floors;
   if (spec.scheme === 'low') { const y = Math.round(spec.floors * 0.33) * storey; return [[0, 1, 0, y, c], [0, 1, y, h, wall]]; }
@@ -578,14 +634,72 @@ function painted(spec, h, bays, k, wall) {
   return out;
 }
 
+const TRIM = ['#c9c4b8', '#a9a69e', '#8d8b86'].map(c => new THREE.Color(c)), SMOKE = new THREE.Color('#8a5a48');
+/** Upright wall from a to b; the outer side is on the right-hand side of the map outline. Window styles are explained in look.js. */
+function wallPiece(m, ax, az, bx, bz, y0, y1, color, u0, u1, style, w4) {
+  const l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l;
+  const v = m.vertex(ax, y0, az, nx, 0, nz, color, [u0, y0, style, w4]);
+  m.vertex(bx, y0, bz, nx, 0, nz, color, [u1, y0, style, w4]); m.vertex(ax, y1, az, nx, 0, nz, color, [u0, y1, style, w4]); m.vertex(bx, y1, bz, nx, 0, nz, color, [u1, y1, style, w4]);
+  m.tri(v, v + 1, v + 2); m.tri(v + 1, v + 3, v + 2);
+}
+/** Level plate through the points [x, z]; `up` is 1 or −1. */
+function plate(m, pts, y, up, color, w4) {
+  const f = pts.map(([x, z]) => m.vertex(x, y, z, 0, up, 0, color, [0, y, -1, w4]));
+  const [a, b, c] = pts, cw = ((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])) * up < 0;
+  for (let k = 2; k < f.length; k++) cw ? m.tri(f[0], f[k], f[k - 1]) : m.tri(f[0], f[k - 1], f[k]);
+}
+/** Box standing in front of a wall. `o`, `d`: start and direction of the wall, from…to along it. */
+function bay(m, o, d, from, to, deep, y0, y1, color, style, u, w4, lid = color) {
+  const nx = -d[1], nz = d[0], P = (s, q) => [o[0] + d[0] * s + nx * q, o[1] + d[1] * s + nz * q], a = P(from, -0.05), b = P(from, deep), c = P(to, deep), e = P(to, -0.05), w = to - from, door = style === 5;
+  wallPiece(m, ...a, ...b, y0, y1, color, u, u + deep, door ? 0 : style, w4); wallPiece(m, ...b, ...c, y0, y1, color, door ? 0 : u + deep, door ? w : u + deep + w, style, w4); wallPiece(m, ...c, ...e, y0, y1, color, u + deep + w, u + deep * 2 + w, door ? 0 : style, w4);
+  plate(m, [a, b, c, e], y1, 1, lid, w4); plate(m, [a, b, c, e], y0, -1, lid, w4);
+}
+/** Edge of a flat roof, balconies, porch and lift house: only for houses without a hand-made description. */
+function dress(m, b, seed, style, w4, wall) {
+  const { p, h, kind } = b, n = p.length / 2, sides = [];
+  for (let k = 0; k < n; k++) { const j = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], l = Math.hypot(p[j * 2] - ax, p[j * 2 + 1] - az) || 1; sides.push({ ax, az, dx: (p[j * 2] - ax) / l, dz: (p[j * 2 + 1] - az) / l, l }); }
+  if (kind !== 0 || n !== 4) { // parapet
+    const edge = (k, out) => { const a = sides[(k + n - 1) % n], c = sides[k], nx = -a.dz - c.dz, nz = a.dx + c.dx, q = Math.max(nx * -c.dz + nz * c.dx, 0.8); return [c.ax + nx / q * out, c.az + nz / q * out]; };
+    const color = TRIM[Math.floor(hash(seed + 3) * 3)], low = h - (style === 3 ? 0.5 : 0.28), high = h + (kind === 0 ? 0.12 : 0.55), out = kind === 0 ? 0.35 : 0.16;
+    for (let k = 0; k < n; k++) {
+      const j = (k + 1) % n, a = edge(k, out), c = edge(j, out), a1 = edge(k, -0.25), c1 = edge(j, -0.25), a0 = [sides[k].ax, sides[k].az], c0 = [sides[j].ax, sides[j].az];
+      wallPiece(m, ...a, ...c, low, high, color, 0, sides[k].l, 0, w4); plate(m, [a, c, c0, a0], low, -1, color, w4); plate(m, [a, c, c1, a1], high, 1, color, w4); if (kind !== 0) wallPiece(m, ...c1, ...a1, h, high, color, 0, sides[k].l, 0, w4);
+    }
+  }
+  const front = sides.reduce((a, c) => c.l > a.l ? c : a), floors = Math.floor((h + 0.01) / 3), o = [front.ax, front.az], d = [front.dx, front.dz];
+  let u = 1000;
+  if (style === 2) for (const q of sides) {
+    const bays = Math.max(1, Math.round(q.l / 3)), step = q.l / bays;
+    for (let i = 0; i < bays; i++) {
+      const r = hash(seed * 1.3 + i * 7.7 + q.ax), c = (i + 0.5) * step, from = [q.ax, q.az], dir = [q.dx, q.dz];
+      if (q === front && bays > 2 && (i % 6 === 2 || bays < 5 && i === 1)) {
+        bay(m, from, dir, c - 0.92, c + 0.92, 0.25, 0, 2.55, wall, 5, 0, w4); bay(m, from, dir, c - 1.5, c + 1.5, 1.5, 2.62, 2.8, TRIM[1], 0, 0, w4);
+      } else if (floors > 2 && i > 0 && i < bays - 1 && r < 0.36) { u += 10; bay(m, from, dir, c - 1.35, c + 1.35, 1, 3, floors * 3, wall, 4, u, w4); }
+    }
+  }
+  const P = (s, q) => [o[0] + d[0] * s - d[1] * q, o[1] + d[1] * s + d[0] * q];
+  const door = (c, w, deep, y) => { bay(m, o, d, c - w / 2, c + w / 2, deep, y, y + 0.16, TRIM[1], 0, 0, w4); bay(m, o, d, c - 0.92, c + 0.92, 0.2, 0, Math.min(2.55, y - 0.02), wall, 5, 0, w4); };
+  const cell = front.l / Math.max(1, Math.round(front.l / 3));
+  if (style === 1 && front.l > 6) door(cell * Math.floor(front.l / cell / 2), 1.8, 1.3, 2.35);
+  if (style === 3 && front.l > 8) door(cell * (Math.floor(front.l / cell / 2) + 0.5), 4.4, 2.2, 2.75);
+  const shaft = (s, q, w, l, y0, y1, color) => { const c = [P(s, q), P(s + w, q), P(s + w, q - l), P(s, q - l)]; if (!c.every(z => inside(p, ...z))) return; c.forEach((a, i) => wallPiece(m, ...a, ...c[(i + 1) % 4], y0, y1, color, 0, w, 0, w4)); plate(m, c, y1, 1, TRIM[1], w4); };
+  if (style === 2 && floors > 3) for (let s = 8; s < front.l - 6; s += 18) shaft(s, -4, 3.4, 3.2, h, h + (floors > 8 ? 2.9 : 1.3), wall);
+  if (kind === 0 && n === 4 && hash(seed + 9) < 0.7) shaft(front.l * (0.35 + 0.3 * hash(seed + 5)), -Math.min(3, b.short * 0.4), 0.55, 0.55, h + 0.3, h + b.rise + 0.9, SMOKE);
+}
+
 function building(m, b, seed) {
+  if (b.hero?.parts) { // towers on a common low base
+    for (const q of b.hero.parts) building(m, { p: q.p, h: b.h, kind: b.kind, wall: b.wall, style: b.style, hero: { ...b.hero, ...q, parts: null } }, seed);
+    b = { ...b, h: b.hero.podium, style: 0, hero: { ...b.hero, parts: null, scheme: 'mall' } };
+  }
   const { p, h, kind } = b, n = p.length / 2, r = hash(seed), r2 = hash(seed + 0.5);
   const wall = b.wall ? new THREE.Color(b.wall) : (kind === 1 || kind === 2 ? PLASTER : BRICK)[Math.floor(r * (kind === 1 || kind === 2 ? PLASTER : BRICK).length)];
-  const style = b.style ?? (kind === 3 ? 0 : kind === 0 ? 1 : kind === 2 ? 3 : 2);
+  const style = b.style ?? (kind === 3 ? 0 : kind === 0 || h < 4 ? 1 : kind === 2 ? 3 : 2);
   let area = 0;
   for (let k = 0, j = n - 1; k < n; j = k++) area += p[j * 2] * p[k * 2 + 1] - p[k * 2] * p[j * 2 + 1];
   const flip = area > 0 ? 1 : -1;
-  let along = 0;
+  let along = 0, long = 0, axis;
+  for (let i = 0; i < n; i++) { const k = flip < 0 ? i : (2 * n - 2 - i) % n, j = (k + 1) % n, x = p[j * 2] - p[k * 2], z = p[j * 2 + 1] - p[k * 2 + 1], l = Math.hypot(x, z); if (l > long) { long = l; axis = [x, z]; } }
   const w4 = Math.floor(h * 10) + (Math.floor(r * 63) + 0.5) / 64; // quantised: survives interpolation
   for (let k = 0; k < n; k++) {
     const j = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
@@ -593,8 +707,9 @@ function building(m, b, seed) {
     if (l < 0.05) continue;
     const nx = (bz - az) / l * flip, nz = -(bx - ax) / l * flip;
     // Whole number of windows per wall.
-    const bays = Math.max(1, Math.round(l / 3)), u = bays * 3, s = l < 2 ? 0 : style;
-    for (const [t0, t1, y0, y1, c] of painted(b.hero, h, bays, k, wall)) {
+    const bays = Math.max(1, Math.round(l / 3)), u = bays * 3, s = l < 2 ? 0 : kind === 3 && l > long - 0.1 ? 6 : style;
+    const gable = l > 7 && l < 21 && long > 24, back = ((bx - ax) * axis[0] + (bz - az) * axis[1]) < 0;
+    for (const [t0, t1, y0, y1, c] of painted(b.hero, h, bays, k, wall, l, back, gable, flip)) {
       const at = t => [ax + (bx - ax) * t, az + (bz - az) * t], [x0, z0] = at(t0), [x1, z1] = at(t1);
       const v = m.vertex(x0, y0, z0, nx, 0, nz, c, [along + u * t0, y0, s, w4]);
       m.vertex(x1, y0, z1, nx, 0, nz, c, [along + u * t1, y0, s, w4]);
@@ -618,10 +733,17 @@ function building(m, b, seed) {
     const l01 = Math.hypot(q[1][0] - q[0][0], q[1][2] - q[0][2]), l12 = Math.hypot(q[2][0] - q[1][0], q[2][2] - q[1][2]);
     if (l01 < l12) q.push(q.shift()); // the long side is 0–1
     const short = Math.min(l01, l12), rise = Math.min(short * 0.38, 3.2), inset = Math.min(short / 2 / Math.max(l01, l12), 0.45);
+    b.short = short; b.rise = rise;
+    if (!b.hero) { // eaves
+      const e = q.map((c, k) => { const a = q[(k + 3) % 4], d = q[(k + 1) % 4], la = Math.hypot(a[0] - c[0], a[2] - c[2]) || 1, ld = Math.hypot(d[0] - c[0], d[2] - c[2]) || 1, w = 0.4; return [c[0] - ((a[0] - c[0]) / la + (d[0] - c[0]) / ld) * w, c[2] - ((a[2] - c[2]) / la + (d[2] - c[2]) / ld) * w]; });
+      for (let k = 0; k < 4; k++) { const a = e[k], c = e[(k + 1) % 4], i = q[k], j = q[(k + 1) % 4]; wallPiece(m, ...a, ...c, h - 0.12, h + 0.02, TRIM[0], 0, 1, 0, w4); plate(m, [a, c, [j[0], j[2]], [i[0], i[2]]], h - 0.1, -1, TRIM[1], w4); }
+      q.forEach((c, k) => { c[0] = e[k][0]; c[2] = e[k][1]; c[1] = h + 0.02; });
+    }
     const mid = (a, b2) => [(a[0] + b2[0]) / 2, h + rise, (a[2] + b2[2]) / 2], e1 = mid(q[1], q[2]), e2 = mid(q[3], q[0]);
     const mix = (a, b2, t) => [a[0] + (b2[0] - a[0]) * t, a[1], a[2] + (b2[2] - a[2]) * t];
     const r1 = mix(e1, e2, inset), r0 = mix(e2, e1, inset);
     quad(q[0], q[1], r1, r0); quad(q[2], q[3], r0, r1); quad(q[1], q[2], r1); quad(q[3], q[0], r0);
+    if (!b.hero) dress(m, b, seed, style, w4, wall);
     return;
   }
   const outline = Array.from({ length: n }, (_, k) => new THREE.Vector2(p[k * 2], -p[k * 2 + 1]));
@@ -631,4 +753,5 @@ function building(m, b, seed) {
     const cw = (outline[j].x - outline[i].x) * (outline[k].y - outline[i].y) - (outline[k].x - outline[i].x) * (outline[j].y - outline[i].y) < 0;
     cw ? m.tri(first + i, first + k, first + j) : m.tri(first + i, first + j, first + k);
   }
+  if (!b.hero && style && h > 2.5) dress(m, b, seed, style, w4, wall);
 }

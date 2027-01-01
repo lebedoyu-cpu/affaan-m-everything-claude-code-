@@ -24,6 +24,7 @@
   <p>Настоящие улицы, 70 тысяч домов и Урал между Европой и Азией.</p>
   <button class="main" data-do="garage">Выбрать машину</button>
   <button class="ghost" data-do="quick">Сразу поехать</button>
+  <button class="ghost" data-do="spawn">Где появиться</button>
   <small>Карта: © участники OpenStreetMap, Overture Maps Foundation</small>
 </section>
 
@@ -48,10 +49,10 @@
   </div>
   <div id="speed"><b>0</b><span>км/ч</span><i id="money">0 ₽</i></div>
   <div id="toast" role="status"></div>
-  <div id="keys">W A S D или стрелки — ехать · Пробел — ручник · M — карта · T — такси · C — камера · H — сигнал</div>
+  <div id="keys">W A S D или стрелки — ехать · Shift — дрифт · Пробел — ручник · M — карта · T — такси · C — камера · H — сигнал</div>
   <div id="pads">
     <div><button data-key="left" aria-label="Влево">‹</button><button data-key="right" aria-label="Вправо">›</button></div>
-    <div><button data-key="down" class="brake">Тормоз</button><button data-key="up" class="gas">Газ</button></div>
+    <div><button data-key="drift" class="slide">Дрифт</button><button data-key="down" class="brake">Тормоз</button><button data-key="up" class="gas">Газ</button></div>
     <div class="lift"><button data-key="rise">Выше</button><button data-key="sink">Ниже</button></div>
   </div>
 </div>
@@ -61,7 +62,7 @@
   <header><h2>Куда едем?</h2><button data-do="close" class="ghost">Закрыть</button></header>
   <div id="places" class="row scroll"></div>
   <div id="go" class="card"><b></b><span></span>
-    <button class="main" data-do="auto">Довезти меня</button><button class="ghost" data-do="self">Поеду сам</button></div>
+    <button class="main" data-do="here">Появиться здесь</button><button class="main" data-do="auto">Довезти меня</button><button class="ghost" data-do="self">Поеду сам</button></div>
 </section>
 
 <section id="settings" class="over">
