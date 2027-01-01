@@ -1,6 +1,7 @@
 // Vehicles, street furniture, people and landmarks, all built from code.
 // Vehicles point along −z; y = 0 is the road.
 import * as THREE from 'three';
+import { carShell, carWheel } from './cars.js';
 
 const M = new THREE.Matrix4();
 
@@ -62,77 +63,32 @@ function quad(a, b, c, d) {
   return g;
 }
 
-// len, width, wheel radius, axle positions; body sections; cabin: [front base z, front roof z, rear roof z, rear base z, belt y, roof y].
+// Length, width, wheel radius, axles; `line` is the bonnet–belt–boot height along the car, `cabin` the glasshouse.
+// lamps and rear: [inner edge 0…1 across, how far round the corner, lower, upper edge].
 const SPEC = {
-  sedan: { name: 'Седан', top: 46, power: 6.5, L: 4.4, W: 1.76, r: 0.32, ax: [-1.32, 1.28], belt: 0.94,
-    body: [[-2.2, 0.36, 0.62, 0.68], [-2.12, 0.26, 0.74, 0.8], [-1.6, 0.22, 0.86, 0.87], [-0.8, 0.22, 0.94, 0.88], [0.9, 0.22, 0.97, 0.88], [1.5, 0.24, 0.98, 0.87], [2.08, 0.28, 0.94, 0.82], [2.2, 0.4, 0.84, 0.74]],
-    cabin: [-0.95, -0.2, 0.95, 1.62, 0.92, 1.44] },
-  hatch: { name: 'Хэтчбек', top: 44, power: 7, L: 3.95, W: 1.72, r: 0.31, ax: [-1.22, 1.2], belt: 0.97,
-    body: [[-1.97, 0.36, 0.64, 0.66], [-1.88, 0.26, 0.78, 0.79], [-1.4, 0.22, 0.9, 0.85], [-0.7, 0.22, 0.98, 0.86], [1.2, 0.22, 1.02, 0.86], [1.85, 0.26, 1.0, 0.82], [1.97, 0.38, 0.9, 0.76]],
-    cabin: [-0.98, -0.3, 1.45, 1.86, 0.96, 1.5] },
-  suv: { name: 'Внедорожник', top: 48, power: 7.5, L: 4.85, W: 1.96, r: 0.4, ax: [-1.45, 1.42], belt: 1.17,
-    body: [[-2.42, 0.5, 0.86, 0.8], [-2.34, 0.4, 1.04, 0.92], [-1.7, 0.36, 1.14, 0.97], [-0.9, 0.36, 1.18, 0.98], [1.5, 0.36, 1.2, 0.98], [2.3, 0.4, 1.18, 0.95], [2.42, 0.5, 1.08, 0.88]],
-    cabin: [-1.05, -0.42, 2.0, 2.34, 1.15, 1.8] },
-  sport: { name: 'Спорткар', top: 70, power: 12, L: 4.4, W: 1.9, r: 0.34, ax: [-1.32, 1.3], belt: 0.86,
-    body: [[-2.2, 0.26, 0.42, 0.72], [-2.08, 0.16, 0.56, 0.88], [-1.5, 0.14, 0.76, 0.95], [-0.8, 0.14, 0.82, 0.93], [0.5, 0.14, 0.86, 0.93], [1.3, 0.14, 0.92, 0.97], [2.05, 0.2, 0.9, 0.92], [2.2, 0.34, 0.78, 0.84]],
-    cabin: [-0.85, 0.02, 0.62, 1.75, 0.83, 1.2] },
-  van: { name: 'Маршрутка', top: 36, power: 5, L: 5.6, W: 2.06, r: 0.36, ax: [-1.75, 1.45], belt: 1.3,
-    body: [[-2.8, 0.46, 0.86, 0.84], [-2.7, 0.36, 1.02, 0.98], [-2.1, 0.32, 1.2, 1.02], [-1.6, 0.32, 1.32, 1.03], [2.6, 0.32, 1.34, 1.03], [2.8, 0.4, 1.3, 1.0]],
-    cabin: [-1.95, -1.15, 2.72, 2.79, 1.28, 2.3] },
+  sedan: { name: 'Седан', top: 46, power: 6.5, L: 4.5, W: 1.8, r: 0.32, ax: [-1.36, 1.3], low: 0.2,
+    line: [[-2.2, 0.72], [-1.7, 0.83], [-0.95, 0.93], [0.4, 0.96], [1.3, 1.0], [2.2, 1.0]], crown: 0.05,
+    cabin: { zf0: -1.12, zf1: -0.28, zr0: 1.72, zr1: 0.92, w0: 0.8, w1: 0.6, top: 1.47 }, posts: [0.47, 0.88],
+    lamps: [0.62, 0.86, 0.62, 0.8], rear: [0.5, 0.86, 0.62, 0.84], grille: [0.5, 0.76], doors: [-0.72, 0.3, 1.02], handles: [0.1, 0.86] },
+  hatch: { name: 'Хэтчбек', top: 44, power: 7, L: 4.0, W: 1.74, r: 0.31, ax: [-1.24, 1.26], low: 0.2,
+    line: [[-1.95, 0.76], [-1.5, 0.88], [-0.95, 0.96], [0.4, 1.0], [1.9, 1.06]],
+    cabin: { zf0: -1.16, zf1: -0.38, zr0: 1.84, zr1: 1.42, w0: 0.78, w1: 0.6, top: 1.5 }, posts: [0.44, 0.82],
+    lamps: [0.56, 0.78, 0.62, 0.84], rear: [0.66, 0.88, 0.62, 0.95], grille: [0.5, 0.72], doors: [-0.76, 0.24, 1.0], handles: [0.06, 0.82] },
+  suv: { name: 'Внедорожник', top: 48, power: 7.5, L: 4.8, W: 1.96, r: 0.39, ax: [-1.45, 1.42], low: 0.32, arch: 0.08,
+    line: [[-2.3, 0.98], [-1.8, 1.08], [-1.0, 1.15], [0.4, 1.17], [2.3, 1.2]],
+    cabin: { zf0: -1.18, zf1: -0.5, zr0: 2.24, zr1: 1.94, w0: 0.9, w1: 0.73, top: 1.8 }, posts: [0.38, 0.74],
+    lamps: [0.58, 0.86, 0.64, 0.86], rear: [0.72, 0.9, 0.6, 0.97], grille: [0.44, 0.84], doors: [-0.84, 0.24, 1.16], handles: [0.02, 0.95] },
+  sport: { name: 'Спорткар', top: 70, power: 12, L: 4.4, W: 1.9, r: 0.34, ax: [-1.32, 1.3], low: 0.14,
+    line: [[-2.15, 0.56], [-1.3, 0.78], [-0.7, 0.82], [0.5, 0.84], [1.3, 0.93], [2.15, 0.88]],
+    cabin: { zf0: -1.1, zf1: -0.05, zr0: 1.85, zr1: 0.65, w0: 0.8, w1: 0.54, top: 1.22 }, posts: [0.66],
+    lamps: [0.56, 0.84, 0.68, 0.84], rear: [0.3, 0.9, 0.7, 0.82], grille: [0.3, 0.42], doors: [-0.66, 0.66], handles: [0.5] },
+  van: { name: 'Маршрутка', top: 36, power: 5, L: 5.6, W: 2.06, r: 0.36, ax: [-1.8, 1.5], low: 0.3, arch: 0.07,
+    line: [[-2.75, 0.98], [-2.3, 1.18], [-1.9, 1.3], [2.8, 1.32]], nose: [[0, 0.96], [0.15, 1], [0.5, 0.995], [0.85, 0.95], [1, 0.87]], tail: [[0, 0.97], [0.12, 1], [0.4, 0.985], [1, 0.965]],
+    cabin: { zf0: -2.32, zf1: -1.35, zr0: 2.72, zr1: 2.66, w0: 0.97, w1: 0.86, top: 2.36 }, posts: [0.2, 0.47, 0.74],
+    lamps: [0.6, 0.9, 0.56, 0.84], rear: [0.84, 0.95, 0.5, 0.95], grille: [0.42, 0.66], doors: [-1.2, -0.1, 1.0], handles: [-0.3] },
 };
 export const VEHICLES = { sedan: SPEC.sedan, hatch: SPEC.hatch, suv: SPEC.suv, sport: SPEC.sport, van: SPEC.van, heli: { name: 'Вертолёт', top: 75, power: 9, L: 8, W: 2.2, r: 0.3, fly: true } };
 
-/** Geometry buckets for a vehicle; `wheel` is separate so that it can turn. */
-function carParts(s) {
-  const b = { paint: [], glass: [], dark: [], chrome: [], head: [], tail: [] };
-  const { W, r, ax, cabin: [fb, fr, rr, rb, by, ry] } = s, h = W / 2, zf = s.body[0][0], zr = s.body.at(-1)[0];
-  b.paint.push([loft(s.body)]);
-  // Greenhouse: glass shell, painted roof and pillars.
-  const wb = h - 0.09, wt = h - 0.27, up = ry - by;
-  const roofSections = [[fr - 0.04, ry - 0.05, ry - 0.01, wt - 0.05], [fr + 0.16, ry - 0.06, ry + 0.035, wt], [(fr + rr) / 2, ry - 0.06, ry + 0.06, wt + 0.01], [rr - 0.14, ry - 0.06, ry + 0.035, wt], [rr + 0.04, ry - 0.05, ry - 0.01, wt - 0.05]];
-  b.paint.push([loft(roofSections, 4)]);
-  const P = (x, y, z) => [x, y, z];
-  b.glass.push([quad(P(wb, by, fb), P(-wb, by, fb), P(-wt, ry, fr), P(wt, ry, fr))]);
-  b.glass.push([quad(P(-wb, by, rb), P(wb, by, rb), P(wt, ry, rr), P(-wt, ry, rr))]);
-  for (const k of [1, -1]) {
-    const q = [P(k * wb, by, rb), P(k * wb, by, fb), P(k * wt, ry, fr), P(k * wt, ry, rr)];
-    b.glass.push([k > 0 ? quad(...q) : quad(q[1], q[0], q[3], q[2])]);
-    const bar = (z0, z1, t = 0.07) => {
-      const a = new THREE.Vector3(k * wb, by - 0.02, z0), c = new THREE.Vector3(k * wt, ry, z1), d = c.clone().sub(a);
-      const m = new THREE.Matrix4().lookAt(new THREE.Vector3(), d, new THREE.Vector3(1, 0, 0)).setPosition(a.clone().add(c).multiplyScalar(0.5));
-      b.paint.push([box(0.05, t, d.length()), m]);
-    };
-    bar(fb, fr); bar(rb, rr, 0.12);
-    const n = s === SPEC.van ? 4 : s === SPEC.sport ? 1 : 2;
-    for (let i = 1; i < n + (s === SPEC.sport ? 1 : 0); i++) bar(fb + (rb - fb) * (i / n) * 0.96 + 0.1, fr + (rr - fr) * i / n, 0.08);
-    // Mirrors, handles, sills, door gaps.
-    b.dark.push([box(0.2, 0.13, 0.1), at(k * (h + 0.07), by + 0.1, fb + 0.32)]);
-    b.dark.push([box(0.03, 0.09, ax[1] - ax[0] - 2 * r - 0.16), at(k * (h - 0.02), s.body[2][1] + 0.09, (ax[0] + ax[1]) / 2)]);
-    for (const z of [fb + 0.36, (fb + rb) / 2 + 0.1]) {
-      b.dark.push([box(0.012, by - s.body[2][1] - 0.2, 0.014), at(k * (h - 0.004), (by + s.body[2][1]) / 2 + 0.03, z)]);
-      b.chrome.push([box(0.03, 0.03, 0.16), at(k * (h + 0.005), by - 0.12, z + 0.72)]);
-    }
-    // Wheel arches.
-    for (const z of ax) b.dark.push([cyl(r + 0.07, 0.05, 24), at(k * (h - 0.022), r, z, 0, 0, Math.PI / 2)]);
-    // Lights.
-    const y1 = (s.body[1][1] + s.body[1][2]) / 2 + 0.1, y2 = (s.body.at(-1)[1] + s.body.at(-1)[2]) / 2 + 0.1;
-    const tall = s === SPEC.suv || s === SPEC.van ? 0.17 : 0.11;
-    b.head.push([loft([[-0.05, -tall / 2, tall / 2, 0.13], [0.05, -tall / 2, tall / 2, 0.19]], 4), at(k * (h - 0.3), y1, zf + 0.04, 0, k * -0.32)]);
-    b.tail.push([loft([[-0.05, -tall / 2, tall / 2, 0.19], [0.04, -tall / 2, tall / 2, 0.16]], 4), at(k * (h - 0.26), y2, zr - 0.03, 0, k * 0.25)]);
-  }
-  const y1 = (s.body[1][1] + s.body[1][2]) / 2;
-  b.dark.push([box(W * 0.5, 0.15, 0.06), at(0, y1 + 0.08, zf + 0.0)], [box(W * 0.74, 0.12, 0.08), at(0, s.body[1][1] + 0.12, zf + 0.06)]);
-  b.dark.push([box(W * 0.72, 0.14, 0.08), at(0, s.body.at(-1)[1] + 0.02, zr - 0.03)]);
-  b.chrome.push([box(W * 0.5, 0.018, 0.07), at(0, y1 + 0.165, zf - 0.005)], [box(W * 0.5, 0.012, 0.07), at(0, y1 + 0.08, zf - 0.005)]);
-  if (s === SPEC.suv) for (const k of [1, -1]) b.dark.push([box(0.05, 0.05, rr - fr - 0.3), at(k * (h - 0.36), ry + 0.09, (fr + rr) / 2)]);
-  if (s === SPEC.sport) b.dark.push([box(W * 0.84, 0.03, 0.26), at(0, 1.06, zr - 0.18)], [box(0.05, 0.18, 0.12), at(0.5, 0.97, zr - 0.18)], [box(0.05, 0.18, 0.12), at(-0.5, 0.97, zr - 0.18)]);
-  return b;
-}
-function wheelParts(r) {
-  const turn = at(0, 0, 0, 0, 0, Math.PI / 2), dark = [[cyl(r, 0.22, 24), turn]], chrome = [[cyl(r * 0.62, 0.235, 20), turn]];
-  for (let i = 0; i < 5; i++) dark.push([box(0.24, r * 0.34, r * 0.13), at(0, Math.cos(i * 1.2566 + 0.63) * r * 0.38, Math.sin(i * 1.2566 + 0.63) * r * 0.38, i * 1.2566 + 0.63)]);
-  return { dark, chrome };
-}
 function heliParts() {
   const b = { paint: [], glass: [], dark: [], chrome: [], head: [], tail: [] };
   b.paint.push([loft([[-1.2, 0.75, 1.5, 0.8], [-0.4, 0.55, 2.3, 1.05], [0.8, 0.6, 2.35, 1.05], [1.8, 1.0, 2.2, 0.7], [2.6, 1.5, 2.05, 0.3], [6, 1.75, 2.0, 0.13]], 2.6)]);
@@ -150,28 +106,25 @@ function heliParts() {
 }
 
 const cache = {};
-function parts(type) {
-  if (!cache[type]) {
-    const b = type === 'heli' ? heliParts() : carParts(SPEC[type]);
-    const geo = {};
+function parts(type, level = 2) {
+  const key = type + level;
+  if (!cache[key]) {
+    const shell = type === 'heli' ? { parts: heliParts() } : carShell(SPEC[type], level), b = shell.parts, geo = { plates: shell.plates };
     for (const k in b) if (b[k].length) geo[k] = merge(b[k]);
-    if (SPEC[type]) {
-      const w = wheelParts(SPEC[type].r);
-      geo.wheel = { dark: merge(w.dark), chrome: merge(w.chrome) };
-    }
-    cache[type] = geo;
+    if (SPEC[type]) { const w = carWheel(SPEC[type].r, level); geo.wheel = { dark: merge(w.dark), chrome: merge(w.chrome) }; }
+    cache[key] = geo;
   }
-  return cache[type];
+  return cache[key];
 }
 
 export const carMats = {
-  glass: new THREE.MeshStandardMaterial({ color: '#11161b', metalness: 0.6, roughness: 0.08, side: THREE.DoubleSide }),
-  dark: new THREE.MeshStandardMaterial({ color: '#17181a', metalness: 0.1, roughness: 0.75 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#1a2226', metalness: 0.3, roughness: 0.05, transparent: true, opacity: 0.62, side: THREE.DoubleSide }),
+  dark: new THREE.MeshStandardMaterial({ color: '#17181a', metalness: 0.1, roughness: 0.75, side: THREE.DoubleSide }),
   chrome: new THREE.MeshStandardMaterial({ color: '#c3c7cb', metalness: 0.9, roughness: 0.25 }),
   head: new THREE.MeshStandardMaterial({ color: '#e8eef2', roughness: 0.15, emissive: '#fff1d0', emissiveIntensity: 0.2 }),
   tail: new THREE.MeshStandardMaterial({ color: '#8a1414', roughness: 0.25, emissive: '#ff1a10', emissiveIntensity: 0.15 }),
 };
-export const paintMat = color => new THREE.MeshStandardMaterial({ color, metalness: 0.45, roughness: 0.32 });
+export const paintMat = color => new THREE.MeshPhysicalMaterial({ color, metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.06 });
 
 export function plateTexture(text) {
   const c = document.createElement('canvas');
@@ -206,16 +159,16 @@ export function makeVehicle(type, color, plate) {
     const d = new THREE.Mesh(geo.wheel.dark, carMats.dark);
     d.castShadow = true;
     w.add(d, new THREE.Mesh(geo.wheel.chrome, carMats.chrome));
-    pivot.add(w); pivot.position.set(k * (s.W / 2 - 0.095), s.r, z);
+    pivot.add(w); pivot.position.set(k * (s.W / 2 - 0.115), s.r, z);
     group.add(pivot);
     wheels.push({ pivot, w, front: i === 0 });
   }
   const out = { group, wheels, lights, type, spec: s, setColor: c => paint.color.set(c) };
-  if (s.body) {
+  if (!s.fly) {
     const mat = new THREE.MeshBasicMaterial({ map: plateTexture(plate), color: '#cfcfcf' }), g = new THREE.PlaneGeometry(0.52, 0.112);
     const front = new THREE.Mesh(g, mat), rear = new THREE.Mesh(g, mat);
-    front.position.set(0, s.body[1][1] + 0.13, s.body[0][0] - 0.03); front.rotation.y = Math.PI;
-    rear.position.set(0, (s.body.at(-1)[1] + s.body.at(-1)[2]) / 2 + (type === 'van' ? 0.05 : -0.06), s.body.at(-1)[0] + 0.03);
+    front.position.set(...geo.plates[0]); front.rotation.y = Math.PI; front.position.z -= 0.012;
+    rear.position.set(...geo.plates[1]); rear.position.z += 0.012;
     group.add(front, rear);
     out.setPlate = t => { mat.map.dispose(); mat.map = plateTexture(t); };
     out.plateMat = mat;
@@ -237,7 +190,7 @@ export class Fleet {
     this.sets = {};
     this.paint = paintMat('#ffffff');
     for (const type of types) {
-      const g = parts(type), s = SPEC[type], wheel = k => s.ax.flatMap(z => [1, -1].map(x => [g.wheel[k], at(x * (s.W / 2 - 0.095), s.r, z)]));
+      const g = parts(type, 1), s = SPEC[type], wheel = k => s.ax.flatMap(z => [1, -1].map(x => [g.wheel[k], at(x * (s.W / 2 - 0.115), s.r, z)]));
       const geo = { paint: g.paint, glass: g.glass, dark: merge([[g.dark], ...wheel('dark')]), chrome: merge([[g.chrome], ...wheel('chrome')]), head: g.head, tail: g.tail };
       this.sets[type] = Object.entries(geo).map(([k, gg]) => {
         const m = new THREE.InstancedMesh(gg, k === 'paint' ? this.paint : carMats[k], count);
@@ -263,9 +216,9 @@ export class Fleet {
 
 /** One-piece car for parked rows. */
 export function parkedGeometry() {
-  const g = parts('sedan'), s = SPEC.sedan;
+  const g = parts('sedan', 0), s = SPEC.sedan;
   return merge([[g.paint, at(0, 0, 0), '#ffffff'], [g.glass, at(0, 0, 0), '#15191d'], [g.dark, at(0, 0, 0), '#141414'], [g.head, at(0, 0, 0), '#c9ced2'], [g.tail, at(0, 0, 0), '#7a1212'],
-    ...s.ax.flatMap(z => [1, -1].flatMap(x => [[g.wheel.dark, at(x * 0.785, s.r, z), '#161616'], [g.wheel.chrome, at(x * 0.785, s.r, z), '#8d9195']]))]);
+    ...s.ax.flatMap(z => [1, -1].flatMap(x => [[g.wheel.dark, at(x * (s.W / 2 - 0.115), s.r, z), '#161616'], [g.wheel.chrome, at(x * (s.W / 2 - 0.115), s.r, z), '#8d9195']]))]);
 }
 
 export function streetGeometry() {
@@ -427,5 +380,102 @@ export const PLACES = [
   ['Драматический театр', 160, 985], ['ЦУМ', 165, 205], ['Никольский собор', 1450, 420], ['Центральная мечеть', 285, -700],
   ['Университет (ОГУ)', 390, -660], ['ТРК «Гулливер»', -575, -4560], ['ТРК «Армада»', 6780, -640], ['Стадион «Оренбург»', -100, -4030],
   ['ДКиС «Газовик»', 1310, 690], ['Музей космонавтики', 930, 1130], ['Аквапарк «Лимпопо»', 5700, -4800], ['Парк Гагарина', 4660, -600],
-  ['Парк 50-летия СССР', 2250, -6580], ['Парк «Тополя»', -650, 120], ['Стела «Европа — Азия»', -496, 2280], ['Кинотеатр «Сокол»', 2070, -2820],
+  ['Парк 50-летия СССР', 2250, -6580], ['Парк «Тополя»', -650, 120], ['«Город еды»', 4995, -6925], ['Улица Поляничко', 5000, -5985], ['Стела «Европа — Азия»', -496, 2280], ['Кинотеатр «Сокол»', 2070, -2820],
 ].map(([name, x, z]) => ({ name, x, z }));
+
+/** Branching tree for close views: limbs of wood and cards of fine twigs or leaves. */
+export function treeGeometry(seed) {
+  let n = seed;
+  const rnd = () => (n = n * 16807 % 2147483647) / 2147483647;
+  const limbs = [], cards = [], up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+  const grow = (p, dir, len, r, level) => {
+    const end = p.clone().addScaledVector(dir, len), r2 = r * (level ? 0.55 : 0.72), g = new THREE.CylinderGeometry(r2, r, len, level > 1 ? 4 : 7, 1, true);
+    limbs.push([g, new THREE.Matrix4().compose(p.clone().lerp(end, 0.5), q.setFromUnitVectors(up, dir), new THREE.Vector3(1, 1, 1))]);
+    if (level > 1) for (let k = 0; k < 2; k++) {
+      const s = 1.5 + rnd() * 0.9, c = new THREE.PlaneGeometry(s, s).translate(0, s * 0.42, 0), d = dir.clone().add(new THREE.Vector3(rnd() - 0.5, 0.25, rnd() - 0.5).multiplyScalar(0.7)).normalize();
+      cards.push([c, new THREE.Matrix4().compose(p.clone().lerp(end, 0.3 + k * 0.6), q.setFromUnitVectors(up, d).clone().multiply(new THREE.Quaternion().setFromAxisAngle(up, rnd() * 6)), new THREE.Vector3(1, 1, 1))]);
+    }
+    if (level > 2) return;
+    const count = level ? 3 : 5;
+    for (let i = 0; i < count; i++) {
+      const a = (i + rnd() * 0.6) / count * Math.PI * 2, tilt = (level ? 0.55 : 0.5) + rnd() * 0.35, side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      grow(p.clone().lerp(end, i ? 0.55 + 0.45 * rnd() : 1), dir.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(side, Math.sin(tilt)).add(new THREE.Vector3(0, 0.18, 0)).normalize(), len * (0.58 + rnd() * 0.2), r2 * 0.8, level + 1);
+    }
+  };
+  grow(new THREE.Vector3(0, -0.1, 0), new THREE.Vector3((rnd() - 0.5) * 0.1, 1, (rnd() - 0.5) * 0.1).normalize(), 3, 0.19, 0);
+  const twigs = new THREE.BufferGeometry(), P = [], N = [], U = [], v = new THREE.Vector3();
+  for (const [g, m] of cards) { const t = g.toNonIndexed(); for (let i = 0; i < t.attributes.position.count; i++) { v.fromBufferAttribute(t.attributes.position, i).applyMatrix4(m); P.push(v.x, v.y, v.z); v.y -= 4; v.normalize(); N.push(v.x, Math.abs(v.y) * 0.6 + 0.4, v.z); U.push(t.attributes.uv.getX(i), t.attributes.uv.getY(i)); } }
+  twigs.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); twigs.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); twigs.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  return { limbs: merge(limbs), twigs };
+}
+
+/** Old-style lantern, bench and bin for walking streets. */
+export function furnitureGeometry() {
+  const iron = '#22282b', plank = '#8a5f3c';
+  const lantern = merge([[cyl(0.17, 0.5, 8, 0.12), at(0, 0.25, 0), iron], [cyl(0.06, 3.1, 8, 0.045), at(0, 2, 0), iron], [cyl(0.1, 0.1, 8), at(0, 1.2, 0), iron], [box(1.1, 0.05, 0.05), at(0, 3.35, 0), iron],
+    ...[-0.5, 0.5].flatMap(x => [[cyl(0.05, 0.16, 6), at(x, 3.45, 0), iron], [cyl(0.24, 0.16, 6, 0.04), at(x, 4.0, 0), iron], [cyl(0.03, 0.12, 6, 0.01), at(x, 4.13, 0), iron]])]);
+  const lamp = merge([-0.5, 0.5].map(x => [cyl(0.1, 0.4, 6, 0.18), at(x, 3.72, 0)]));
+  const bench = merge([...[0, 1, 2, 3].map(i => [box(1.8, 0.035, 0.095), at(0, 0.45, -0.18 + i * 0.115), plank]), ...[0, 1, 2].map(i => [box(1.8, 0.095, 0.035), at(0, 0.6 + i * 0.12, 0.25 + i * 0.025, -0.2), plank]),
+    ...[-0.75, 0.75].flatMap(x => [[box(0.05, 0.45, 0.05), at(x, 0.22, -0.15), iron], [box(0.05, 0.95, 0.05), at(x, 0.45, 0.24, -0.1), iron], [box(0.05, 0.05, 0.5), at(x, 0.42, 0.03), iron], [box(0.05, 0.04, 0.45), at(x, 0.66, 0), iron]]),
+    [cyl(0.2, 0.65, 10, 0.23), at(1.5, 0.35, 0), iron]]);
+  return { lantern, lamp, bench };
+}
+
+/** Yard of «Город еды»: glass canopies between the pavilions, a fountain, gazebos, tables and strings of lights. */
+export function foodCity(city, scene, mats, street) {
+  const A = [4967.1, -6988.3], U = [-21.6, -23.5], V = [-23.6, 22.2], yaw = Math.atan2(-U[1], U[0]), P = (u, v) => [A[0] + U[0] * u + V[0] * v, A[1] + U[1] * u + V[1] * v];
+  const solid = [], lamp = [], wood = '#9a6b41', iron = '#3a3f43', stone = '#b9b2a6';
+  const put = (list, u, v, parts) => { const [x, z] = P(u, v), M0 = at(x - A[0], 0, z - A[1], 0, yaw); for (const [g, m, c] of parts) list.push([g, M0.clone().multiply(m || new THREE.Matrix4()), c]); };
+  // Canopies over the alleys.
+  for (const [u, v, turn] of [[0.5, 0, 0], [1.5, 0, 0], [0.5, 1, 0], [1.5, 1, 0], [0, 0.5, 1], [1, 0.5, 1], [2, 0.5, 1], [0, -0.5, 1]]) {
+    const w = turn ? 14 : 7, l = turn ? 7 : 14;
+    put(solid, u, v, [[box(w, 0.12, l), at(0, 4.3, 0), '#aebcc2'], ...[-1, 1].flatMap(a => [-1, 0, 1].map(b => [box(0.14, 4.3, 0.14), turn ? at(b * (w / 2 - 0.5), 2.15, a * (l / 2 - 0.4)) : at(a * (w / 2 - 0.4), 2.15, b * (l / 2 - 0.5)), iron])),
+      ...[-2, -1, 0, 1, 2].map(k => [turn ? box(0.1, 0.2, l) : box(w, 0.2, 0.1), turn ? at(k * w / 5, 4.15, 0) : at(0, 4.15, k * l / 5), iron])]);
+    put(lamp, u, v, [-2, -1, 0, 1, 2].flatMap(k => [-1, 1].map(s => [new THREE.SphereGeometry(0.11, 8, 6), turn ? at(k * w / 5, 3.9, s * l / 4) : at(s * w / 4, 3.9, k * l / 5)])));
+  }
+  // Fountain in the middle crossing.
+  put(solid, 0.5, 0.5, [[lathe([[3.6, 0], [3.7, 0.5], [3.4, 0.55], [3.2, 0.5], [3.1, 0.3], [0.5, 0.3], [0.4, 1.5], [1.5, 1.8], [1.55, 1.92], [0.3, 1.85], [0.25, 2.6], [0.8, 2.8], [0.8, 2.9], [0, 2.95]], 32), at(0, 0, 0), stone], [cyl(3.15, 0.05, 32), at(0, 0.34, 0), '#9fb9c6']]);
+  // Gazebos and tables.
+  for (const [u, v] of [[1.5, 0.5], [0, 1.75], [1.1, 1.8], [2.1, 1.7]]) put(solid, u, v, [...Array.from({ length: 6 }, (_, i) => [box(0.16, 2.6, 0.16), at(Math.cos(i * Math.PI / 3) * 2.1, 1.3, Math.sin(i * Math.PI / 3) * 2.1), wood]), [cyl(2.7, 1.3, 6, 0.1), at(0, 3.2, 0, 0, Math.PI / 6), '#6d4a33'], [cyl(2.3, 0.14, 6), at(0, 0.07, 0), wood], [cyl(0.55, 0.06, 16), at(0, 0.8, 0), wood], [cyl(0.06, 0.7), at(0, 0.45, 0), iron],
+    ...[1, 2, 4, 5].map(i => [box(1.7, 0.08, 0.4), at(Math.sin(i * Math.PI / 3) * 1.55, 0.5, Math.cos(i * Math.PI / 3) * 1.55, 0, i * Math.PI / 3), wood])]);
+  for (const [u, v] of [[1.5, 0.5], [0, 1.75], [1.1, 1.8], [2.1, 1.7]]) put(lamp, u, v, [[new THREE.SphereGeometry(0.16, 8, 6), at(0, 2.3, 0)]]);
+  // Strings of bulbs along the outer fronts, lanterns below.
+  const lanterns = [];
+  for (const [u0, v0, u1, v1] of [[-0.55, -1.6, -0.55, 1.6], [-0.5, 1.5, 2.5, 1.5], [0.55, -0.62, 2.6, -0.62]]) {
+    const n = 5, [x0, z0] = P(u0, v0), [x1, z1] = P(u1, v1);
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; lanterns.push([x, z]);
+      if (i < n) for (let k = 1; k < 12; k++) { const t = (i + k / 12) / n, sag = 4.2 - Math.sin(k / 12 * Math.PI) * 0.8; lamp.push([new THREE.SphereGeometry(0.05, 6, 4), at(x0 + (x1 - x0) * t - A[0], sag, z0 + (z1 - z0) * t - A[1])]); }
+    }
+  }
+  for (const [x, z] of lanterns) { solid.push([street.lantern, at(x - A[0], 0, z - A[1], 0, yaw)]); lamp.push([street.lamp, at(x - A[0], 0, z - A[1], 0, yaw)]); }
+  const own = solid.filter(q => q[2]), rest = solid.filter(q => !q[2]), g = new THREE.Group(); g.position.set(A[0], 0, A[1]);
+  const a = new THREE.Mesh(merge(own), mats.furniture), b = new THREE.Mesh(merge(rest.map(([x, m]) => [x, m, '#22282b'])), mats.furniture), c = new THREE.Mesh(merge(lamp), mats.bulb);
+  a.castShadow = a.receiveShadow = b.castShadow = true; g.add(a, b, c); scene.add(g);
+  return g;
+}
+
+/** River side of the embankment: stone balustrade with iron railings, following the two riverside walks. */
+export function embankment(city, scene, mats) {
+  const stone = [], iron = [];
+  for (const w of city.walks) {
+    if (!w.wide || w.p.length < 40 || w.p[1] < 1290 || Math.abs(w.p[0] - 438) > 3 && Math.abs(w.p[0] - 1295) > 3) continue;
+    for (let k = 2; k < w.p.length; k += 2) {
+      const [x0, z0, x1, z1] = w.p.slice(k - 2, k + 2), l = Math.hypot(x1 - x0, z1 - z0); if (l < 2) continue;
+      let nx = -(z1 - z0) / l, nz = (x1 - x0) / l; if (nz < 0) { nx = -nx; nz = -nz; } // the river is to the south
+      const yaw = Math.atan2(-(z1 - z0), x1 - x0), n = Math.max(1, Math.round(l / 3.2)), step = l / n;
+      for (let i = 0; i < n; i++) {
+        const c = (i + 0.5) / n, x = x0 + (x1 - x0) * c + nx * 7.4, z = z0 + (z1 - z0) * c + nz * 7.4, here = m => at(x, 0, z, 0, yaw).multiply(m);
+        if (x > 440 && x < 545 && z > 1735 && z < 1800) continue; // landing of the footbridge
+        stone.push([box(0.5, 1.15, 0.5), here(at(-step / 2, 0.57, 0)), '#cfc7b8'], [box(0.62, 0.12, 0.62), here(at(-step / 2, 1.2, 0)), '#ddd6c8'], [box(step, 0.3, 0.36), here(at(0, 0.15, 0)), '#bdb5a6']);
+        iron.push([box(step - 0.5, 0.06, 0.07), here(at(0, 1.05, 0)), '#23282b'], [box(step - 0.5, 0.04, 0.05), here(at(0, 0.42, 0)), '#23282b']);
+        for (let u = -step / 2 + 0.42; u < step / 2 - 0.3; u += 0.3) iron.push([box(0.025, 0.65, 0.025), here(at(u, 0.72, 0)), '#23282b']);
+      }
+    }
+  }
+  for (const list of [stone, iron]) if (list.length) { // pieces of 200 m, so that distant ones are not drawn
+    const cells = new Map();
+    for (const q of list) { const key = Math.floor(q[1].elements[12] / 200); (cells.get(key) || cells.set(key, []).get(key)).push(q); }
+    for (const c of cells.values()) { const m = new THREE.Mesh(merge(c), mats.furniture); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  }
+}

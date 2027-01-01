@@ -6,7 +6,7 @@ export const TILE = 400;
 const WIDTH = [15, 14, 11, 9, 7.5, 6.5, 6, 4.5];
 const SPEED = [22, 17, 15, 13, 11, 9, 6, 5]; // m/s, for routing and traffic
 const SLOPE = 0.06;
-const FILES = { nodes: 343, roads: 1193, names: 29, walks: 97, rails: 36, buildings: 3272, areas: 118, trees: 1098, points: 10 };
+const FILES = { nodes: 343, roads: 1193, names: 29, walks: 97, rails: 36, buildings: 3272, areas: 118, trees: 1098, points: 10, streets: 60 };
 
 export async function loadData(onProgress) {
   const total = Object.values(FILES).reduce((a, b) => a + b) * 1000;
@@ -151,6 +151,7 @@ export class City {
     this.signals = data.points[0].map(([x, y]) => [x / 10, -y / 10]);
     this.stops = data.points[1].map(([x, y]) => [x / 10, -y / 10]);
 
+    this.streets = data.streets;
     this.tiles = new Map();
     const tile = (i, j) => {
       const key = i + ',' + j;
@@ -231,6 +232,103 @@ export class City {
     if (!t) return [];
     if (!t.solid) t.solid = t.raw.map(b => { const p = decode(b, 2); return { kind: b[0], h: b[1] / 10, p, box: bounds(p) }; });
     return t.solid;
+  }
+
+  /** Building whose outline holds the point. */
+  plot(x, z, skip) {
+    const i = Math.floor(x / TILE), j = Math.floor(z / TILE);
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++)
+      for (const s of this.solids(a, b)) if (s !== skip && x > s.box[0] && x < s.box[2] && z > s.box[1] && z < s.box[3] && inside(s.p, x, z)) return s;
+    return null;
+  }
+
+  /** Links the hand-made street descriptions to buildings and groups them by 100 m cell. */
+  prepareStreets() {
+    this.heroes = new Map();
+    for (const spec of this.streets) {
+      const b = this.plot(...spec.at);
+      if (!b || b.hero || b.hidden) continue;
+      b.hero = spec; b.cell = Math.floor(spec.at[0] / 100) + ',' + Math.floor(spec.at[1] / 100);
+      if (!spec.height) spec.height = { merchant: [4.6, 8.3, 12], classic: [5.5, 9.6, 14], brick: [4.7, 8.4, 12.2], stalin: [5, 8.2, 11.6, 15.2], wooden: [3.5, 6.4] }[spec.style]?.[spec.floors - 1] ?? spec.floors * 2.95 + 0.9;
+      b.h = spec.height; b.wall = spec.wall;
+      (this.heroes.get(b.cell) || this.heroes.set(b.cell, []).get(b.cell)).push(b);
+    }
+  }
+
+  /** Everything small inside one 100 m cell: trees, heaps of snow along the kerbs, lanterns and benches. */
+  dressing(key) {
+    const [ci, cj] = key.split(',').map(Number), x0 = ci * 100, z0 = cj * 100, mine = (x, z) => x >= x0 && x < x0 + 100 && z >= z0 && z < z0 + 100;
+    const t = this.tiles.get(Math.floor(ci / 4) + ',' + Math.floor(cj / 4)), trees = [], lanterns = [], benches = [], bank = new Mesher();
+    if (t) for (let k = 0; k < t.trees.length; k += 2) if (mine(t.trees[k], t.trees[k + 1])) trees.push(k / 2);
+    const heap = (line, seed) => { // line: [x, z, nx, nz], the normal points away from the road
+      let prev = -1;
+      line.forEach(([x, z, nx, nz], i) => {
+        const end = i === 0 || i === line.length - 1, r = hash(seed + i * 1.7), h = end ? 0.02 : 0.16 + r * 0.34, w = 0.55 + hash(seed + i * 3.1) * 0.5;
+        const v = m => bank.vertex(...m);
+        const a = v([x, 0, z, -nx * 0.6, 0.8, -nz * 0.6]); v([x + nx * w * 0.45, h, z + nz * w * 0.45, -nx * 0.2, 1, -nz * 0.2]); v([x + nx * w * 0.8, h * 0.85, z + nz * w * 0.8, nx * 0.3, 0.95, nz * 0.3]); v([x + nx * w * 1.5, 0, z + nz * w * 1.5, nx * 0.5, 0.85, nz * 0.5]);
+        if (prev >= 0) for (let q = 0; q < 3; q++) for (const [i0, i1, i2] of [[prev + q, a + q, prev + q + 1], [prev + q + 1, a + q, a + q + 1]]) { // facing up
+          const P = bank.p, X = i => P[i * 3], Z = i => P[i * 3 + 2], up = (Z(i1) - Z(i0)) * (X(i2) - X(i0)) - (X(i1) - X(i0)) * (Z(i2) - Z(i0)) > 0;
+          up ? bank.tri(i0, i1, i2) : bank.tri(i0, i2, i1);
+        }
+        prev = a;
+      });
+    };
+    const blocked = (x, z, own) => { const r = this.road(x, z, 0, 12); return r && r.e !== own && r.over < 1.6; };
+    const along = (len, point, half, own, seed) => {
+      for (const side of [1, -1]) {
+        let run = [];
+        const flush = () => { if (run.length > 3) heap(run, seed + side); run = []; };
+        for (let s = 1; s < len; s += 2.1) {
+          const q = point(s), nx = -q.dz * side, nz = q.dx * side, x = q.x + nx * half, z = q.z + nz * half;
+          if (!mine(x, z) || q.y > 0.05 || blocked(x, z, own) || hash(seed + s * 0.37 + side) < 0.06 || this.plot(x + nx, z + nz)) flush(); else run.push([x, z, nx, nz]);
+        }
+        flush();
+      }
+    };
+    const seen = new Set();
+    for (let x = x0; x < x0 + 130; x += 50) for (let z = z0; z < z0 + 130; z += 50) for (const e of this.cells.get(Math.floor(x / 60) + ',' + Math.floor(z / 60)) || []) {
+      if (seen.has(e) || e.bridge || e.len < 12) continue;
+      seen.add(e); along(e.len, s => this.at(e, s), e.w / 2 + 0.15, e, e.id);
+    }
+    this.promenades ||= this.walks.filter(w => w.wide).map(w => ({ p: w.p, box: bounds(w.p) }));
+    this.promenades.forEach(({ p, box: q }, id) => {
+      if (q[0] > x0 + 110 || q[2] < x0 - 10 || q[1] > z0 + 110 || q[3] < z0 - 10) return;
+      for (let k = 2; k < p.length; k += 2) {
+        const l = Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]); if (l < 5) continue;
+        const dx = (p[k] - p[k - 2]) / l, dz = (p[k + 1] - p[k - 1]) / l, point = s => ({ x: p[k - 2] + dx * s, z: p[k - 1] + dz * s, dx, dz, y: 0 });
+        along(l, point, 5.1, null, id * 7 + k);
+        for (let s = 6, i = 0; s < l - 3; s += 13, i++) {
+          const side = i % 2 ? 1 : -1, c = point(s), x = c.x - dz * 5.5 * side, z = c.z + dx * 5.5 * side;
+          if (!mine(x, z) || blocked(x, z) || this.plot(x, z)) continue;
+          lanterns.push([x, z, Math.atan2(dx, dz)]);
+          const b = point(s + 4), bx = b.x - dz * 4.5 * side, bz = b.z + dx * 4.5 * side;
+          if (i % 3 === 1 && !blocked(bx, bz)) benches.push([bx, bz, Math.atan2(-dz * side, dx * side)]);
+        }
+      }
+    });
+    return { tile: t, trees, lanterns, benches, bank };
+  }
+
+  treePlace(o, t, k) {
+    const x = t.trees[k * 2], z = t.trees[k * 2 + 1], s = 0.75 + hash(x * 3 + z) * 0.6;
+    o.position.set(x, 0, z); o.rotation.set(0, x, 0); o.scale.set(s, s * (0.9 + hash(z) * 0.35), s); o.updateMatrix();
+    return Math.floor(hash(x + z) * 3);
+  }
+
+  /** Closest point of a street or a wide walkway. */
+  streetPoint(x, z) {
+    const r = this.road(x, z, null, 60);
+    let best = r ? [r.x, r.z] : [x, z + 1e3], bd = r ? r.d : 60;
+    this.promenades ||= this.walks.filter(w => w.wide).map(w => ({ p: w.p, box: bounds(w.p) }));
+    for (const { p, box: q } of this.promenades) {
+      if (x < q[0] - bd || x > q[2] + bd || z < q[1] - bd || z > q[3] + bd) continue;
+      for (let k = 2; k < p.length; k += 2) {
+        const dx = p[k] - p[k - 2], dz = p[k + 1] - p[k - 1], t = Math.min(Math.max(((x - p[k - 2]) * dx + (z - p[k - 1]) * dz) / (dx * dx + dz * dz || 1), 0), 1);
+        const px = p[k - 2] + dx * t, pz = p[k - 1] + dz * t, d = Math.hypot(x - px, z - pz);
+        if (d < bd) { bd = d; best = [px, pz]; }
+      }
+    }
+    return best;
   }
 
   /** Pushes a circle out of buildings; returns the push or null. */
@@ -347,11 +445,11 @@ export class City {
     const chunks = new Map();
     const chunk = (x, z) => {
       const key = Math.floor(x / 1600) + ',' + Math.floor(z / 1600);
-      if (!chunks.has(key)) chunks.set(key, { walk: new Mesher(), rail: new Mesher(), side: new Mesher(), road: new Mesher(), mark: new Mesher(), deck: new Mesher(), wall: new Mesher(), deckMark: new Mesher() });
+      if (!chunks.has(key)) chunks.set(key, { walk: new Mesher(), prom: new Mesher(), rail: new Mesher(), side: new Mesher(), road: new Mesher(), mark: new Mesher(), deck: new Mesher(), wall: new Mesher(), deckMark: new Mesher() });
       return chunks.get(key);
     };
     const flat = p => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], 0, p[i * 2 + 1]]);
-    for (const w of this.walks) ribbon(chunk(w.p[0], w.p[1]).walk, flat(w.p), w.wide ? 4 : 1.1);
+    for (const w of this.walks) ribbon(chunk(w.p[0], w.p[1])[w.wide ? 'prom' : 'walk'], flat(w.p), w.wide ? 5 : 1.1);
     for (const r of this.rails) {
       const c = chunk(r[0], r[1]);
       ribbon(c.rail, flat(r), 1.6);
@@ -393,7 +491,7 @@ export class City {
       if (side && n.h <= 0.05) disc(c.side, n.x, 0, n.z, r + 2.4);
     });
     for (const c of chunks.values()) {
-      add(c.walk, mats.walk, -13); add(c.rail, mats.rail, -11); add(c.side, mats.side, -10);
+      add(c.walk, mats.walk, -13); add(c.prom, mats.promenade, -12.5); add(c.rail, mats.rail, -11); add(c.side, mats.side, -10);
       add(c.road, mats.road, -9); add(c.mark, mats.mark, -8);
       add(c.deck, mats.deck, 0); add(c.wall, mats.wall, 0); add(c.deckMark, mats.deckMark, 1);
     }
@@ -420,7 +518,16 @@ export class City {
   buildTile(key, mats, geo) {
     const t = this.tiles.get(key), group = new THREE.Group();
     const m = new Mesher(4);
-    this.solids(t.i, t.j).forEach((b, i) => { if (!b.hidden) building(m, b, t.i * 7919 + t.j * 104729 + i); });
+    const near = new Map(); // simple versions of the detailed houses, one mesh per 100 m
+    this.solids(t.i, t.j).forEach((b, i) => {
+      if (b.hidden) return;
+      if (b.hero && !near.has(b.cell)) near.set(b.cell, new Mesher(4));
+      building(b.hero ? near.get(b.cell) : m, b, t.i * 7919 + t.j * 104729 + i);
+    });
+    for (const [cell, q] of near) {
+      const mesh = new THREE.Mesh(q.geometry(), mats.building);
+      mesh.castShadow = mesh.receiveShadow = true; mesh.userData.cell = cell; group.add(mesh);
+    }
     if (!m.empty) {
       const mesh = new THREE.Mesh(m.geometry(), mats.building);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -441,10 +548,8 @@ export class City {
       }
       for (const mesh of meshes) mesh.computeBoundingSphere();
     };
-    instances(t.trees, 2, [[geo.crown, mats.crown, true]], k => {
-      const x = t.trees[k * 2], z = t.trees[k * 2 + 1], s = 0.75 + hash(x * 3 + z) * 0.6;
-      o.position.set(x, 0, z); o.rotation.set(0, x, 0); o.scale.set(s, s * (0.9 + hash(z) * 0.35), s);
-    });
+    instances(t.trees, 2, [[geo.crown, mats.crown, true]], k => this.treePlace(o, t, k));
+    group.userData.crowns = t.trees.length ? group.children.at(-1) : null;
     instances(t.lamps, 3, [[geo.pole, mats.pole, false], [geo.bulb, mats.bulb, false], [geo.glow, mats.glow, false]], k => {
       o.position.set(t.lamps[k * 3], 0, t.lamps[k * 3 + 1]); o.rotation.set(0, t.lamps[k * 3 + 2], 0); o.scale.setScalar(1);
     });

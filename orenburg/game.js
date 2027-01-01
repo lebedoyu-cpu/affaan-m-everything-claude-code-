@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { City, loadData, TILE } from './city.js';
-import { makeMaterials, makeSky, applyTime, shared } from './look.js';
-import { buildLandmarks, carMats, makeVehicle, parkedGeometry, PLACES, streetGeometry, VEHICLES } from './models.js';
+import { facadeMaterials, loadTextures, makeMaterials, makeSky, applyTime, shared } from './look.js';
+import { buildLandmarks, carMats, embankment, foodCity, furnitureGeometry, treeGeometry, makeVehicle, parkedGeometry, PLACES, streetGeometry, VEHICLES } from './models.js';
+import { buildFacade, Detail, SIGNS } from './facade.js';
 import { MapView } from './map.js';
 import { Traffic, turn } from './traffic.js';
 import * as sound from './audio.js';
@@ -45,7 +46,7 @@ const G = globalThis.game = {
 };
 if (!VEHICLES[G.type]) G.type = 'suv';
 
-let renderer, scene, camera, sky, sun, hemi, mats, geo, city, traffic, map, land, lamp, parked, pmrem, envScene, weatherFx, fireworks, routeMesh, ring;
+let woods, street, skins, renderer, scene, camera, sky, sun, hemi, mats, geo, city, traffic, map, land, lamp, parked, pmrem, envScene, weatherFx, fireworks, routeMesh, ring;
 const range = () => G.quality ? 1500 : 900;
 
 async function boot() {
@@ -64,13 +65,14 @@ async function boot() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene = new THREE.Scene(); scene.fog = new THREE.Fog('#ccc', 100, 1000);
   camera = new THREE.PerspectiveCamera(62, 1, 0.3, 3000);
+  let n = 0; await loadTextures(() => { n++; $('#stage').textContent = `Загружаем фактуры, ${Math.round(n / 18 * 100)} %`; });
   mats = makeMaterials(); sky = makeSky(); scene.add(sky.mesh);
   hemi = new THREE.HemisphereLight(); sun = new THREE.DirectionalLight(); scene.add(hemi, sun, sun.target);
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 420; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
   lamp = new THREE.SpotLight('#ffe9c4', 0, 75, 0.62, 0.7, 1.1); scene.add(lamp, lamp.target);
   city.buildGround(scene, mats); lace(0.93); $('#stage').textContent = 'Ставим дома'; await frame();
-  geo = streetGeometry(); parked = parkedGeometry();
-  land = buildLandmarks(city, scene, mats);
+  geo = streetGeometry(); woods = [3, 17, 91].map(treeGeometry); street = furnitureGeometry(); street.pool = geo.glow.clone().translate(1.7, 0.01, 0).scale(0.7, 1, 0.7); parked = parkedGeometry();
+  land = buildLandmarks(city, scene, mats); city.prepareStreets(); skins = facadeMaterials(SIGNS); foodCity(city, scene, mats, furnitureGeometry()); embankment(city, scene, mats); for (const l of lights) scene.add(l);
   traffic = new Traffic(city, scene, mats, touch ? 22 : 34, touch ? 24 : 44);
   map = new MapView(city, PLACES);
   pmrem = new THREE.PMREMGenerator(renderer); envScene = new THREE.Scene();
@@ -114,6 +116,60 @@ function loadTiles(limit = range()) {
   const g = city.buildTile(best, mats, geo);
   addParked(g, ...best.split(',').map(Number));
   live.set(best, g); scene.add(g);
+  for (const [key, c] of close) { const [i, j] = key.split(',').map(Number); if (Math.floor(i / 4) + ',' + Math.floor(j / 4) === best) showFar(key, c, false); }
+  return true;
+}
+
+/** Swaps simple houses and flat trees for detailed ones near the viewer, one 100 m cell per frame. */
+const close = new Map(), none = new THREE.Matrix4().makeScale(0, 0, 0), spot = new THREE.Object3D();
+/** Shows or hides the simple version of a cell. */
+function showFar(key, cell, on) {
+  const [i, j] = key.split(',').map(Number), g = live.get(Math.floor(i / 4) + ',' + Math.floor(j / 4));
+  for (const t of live.values()) for (const m of t.children) if (m.userData.cell === key) m.visible = on;
+  const crowns = g?.userData.crowns;
+  if (!crowns || !cell.userData.trees.length) return;
+  for (const k of cell.userData.trees) { if (on) city.treePlace(spot, cell.userData.tile, k); crowns.setMatrixAt(k, on ? spot.matrix : none); }
+  crowns.instanceMatrix.needsUpdate = true;
+}
+/** Four real lights travel with the viewer and stand in the nearest lanterns. */
+const lights = [0, 1, 2, 3].map(() => new THREE.PointLight('#ffc27a', 0, 26, 1.6));
+function moveLights(night) {
+  const p = G.mode === 'start' ? camera.position : G.pos, all = [];
+  for (const g of close.values()) for (const q of g.userData.lanterns || []) { const d = (q[0] - p.x) ** 2 + (q[1] - p.z) ** 2; if (d < 3600) all.push([d, q]); }
+  all.sort((a, b) => a[0] - b[0]);
+  lights.forEach((l, i) => { const q = all[i]?.[1]; l.intensity = q ? night * 13 : 0; if (q) l.position.set(q[0], 3.7, q[1]); });
+}
+function loadDetail() {
+  const p = G.mode === 'start' ? camera.position : G.pos, R = G.quality ? 260 : 150;
+  const dist = key => { const [i, j] = key.split(',').map(Number); return Math.hypot((i + 0.5) * 100 - p.x, (j + 0.5) * 100 - p.z); };
+  for (const [key, g] of close) if (dist(key) > R + 60) { scene.remove(g); g.traverse(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry?.dispose(); }); close.delete(key); showFar(key, g, true); }
+  let best = null, bd = R;
+  const ci = Math.floor(p.x / 100), cj = Math.floor(p.z / 100), n = Math.ceil(R / 100);
+  for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) {
+    const key = i + ',' + j;
+    if (close.has(key) || !live.has(Math.floor(i / 4) + ',' + Math.floor(j / 4))) continue;
+    const d = dist(key); if (d < bd) { bd = d; best = key; }
+  }
+  if (!best) return false;
+  const d = new Detail();
+  for (const b of city.heroes.get(best) || []) buildFacade(d, b, b.hero, Math.abs(Math.round(b.hero.at[0] * 7 + b.hero.at[1] * 13)), (x, z) => !!city.plot(x, z, b), (x, z) => city.streetPoint(x, z));
+  const g = d.group(skins), s = city.dressing(best);
+  Object.assign(g.userData, { triangles: d.triangles, trees: s.trees, tile: s.tile });
+  const put = (geometry, mat, list, place, shadow = true) => {
+    if (!list.length) return;
+    const m = new THREE.InstancedMesh(geometry, mat, list.length);
+    list.forEach((v, i) => { place(v); m.setMatrixAt(i, spot.matrix); });
+    m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); g.add(m);
+  };
+  woods.forEach((w, kind) => {
+    const list = s.trees.filter(k => city.treePlace(spot, s.tile, k) === kind), at = k => city.treePlace(spot, s.tile, k);
+    put(w.limbs, mats.bark, list, at); put(w.twigs, mats.crown, list, at);
+  });
+  const stand = ([x, z, yaw]) => { spot.position.set(x, 0, z); spot.rotation.set(0, yaw, 0); spot.scale.setScalar(1); spot.updateMatrix(); };
+  put(street.lantern, mats.furniture, s.lanterns, stand); put(street.lamp, mats.bulb, s.lanterns, stand, false); g.userData.lanterns = s.lanterns;
+  put(street.pool, mats.glow, s.lanterns, stand, false); put(street.bench, mats.furniture, s.benches, stand);
+  if (!s.bank.empty) { const m = new THREE.Mesh(s.bank.geometry(), mats.bank); m.receiveShadow = true; m.userData.bank = true; m.visible = G.winter; g.add(m); }
+  close.set(best, g); scene.add(g); showFar(best, g, false);
   return true;
 }
 
@@ -146,6 +202,7 @@ function addParked(group, ti, tj) {
 
 function refreshLook() {
   shared.snow.value = G.winter ? 1 : 0;
+  for (const g of close.values()) for (const m of g.children) if (m.userData.bank) m.visible = G.winter;
   shared.wet.value = G.weather === 'rain' ? 1 : 0;
   applyTime({ hour: G.hour, weather: G.weather, sky, sun, hemi, scene, mats, range: range() });
   const tree = G.winter ? mats.seasons.winter : mats.seasons.summer;
@@ -155,7 +212,7 @@ function refreshLook() {
   // Reflections for car paint.
   envScene.add(sky.mesh);
   const old = G.env; G.env = pmrem.fromScene(envScene, 0, 1, 2000); scene.add(sky.mesh); old?.dispose();
-  for (const m of [...Object.values(carMats), parkedMat, mats.gold, traffic.fleet.paint]) { m.envMap = G.env.texture; m.envMapIntensity = 0.8; }
+  for (const m of [...Object.values(carMats), parkedMat, mats.gold, ...Object.values(skins), traffic.fleet.paint]) { m.envMap = G.env.texture; m.envMapIntensity = 0.8; }
   dressCar(); G.lookHour = G.hour;
 }
 function dressCar() {
@@ -512,7 +569,7 @@ function syncRoom(dt) {
 const tmp = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3();
 let slow = 0, clock = 0, uiTimer = 0;
 function simulate(dt) { drive(dt); trackRoute(dt); if (G.job) G.job.t += dt; }
-G.debug = { simulate, traffic: dt => traffic.update(dt, G.pos), goTo, taxi, place, get city() { return city; } };
+G.debug = { simulate, traffic: dt => traffic.update(dt, G.pos), goTo, taxi, place, renderer: () => renderer, close, still: (ratio, from, to) => { renderer.setAnimationLoop(null); if (from) { camera.position.set(...from); camera.lookAt(...to); } renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, camera); }, get city() { return city; } };
 function tick(dt) {
   clock += dt; shared.time.value = clock;
   const p = G.pos, c = G.car, moving = G.mode === 'drive';
@@ -520,7 +577,7 @@ function tick(dt) {
   if (Math.abs(G.hour - G.lookHour) > 0.06) refreshLook();
   if (moving) { const steps = Math.ceil(dt / 0.025); for (let i = 0; i < steps; i++) simulate(dt / steps); }
   if (G.mode !== 'map' && G.mode !== 'settings') { syncRoom(dt); traffic.update(dt, p); }
-  loadTiles();
+  loadTiles(); loadDetail(); if (G.quality) moveLights(shared.night.value);
 
   c.group.position.set(p.x, p.y, p.z); c.group.rotation.set(p.pitch, p.yaw, p.roll, 'YXZ');
   for (const w of c.wheels) { w.w.rotation.x -= p.v * dt / c.spec.r; if (w.front) w.pivot.rotation.y = p.steer * 0.5 / (1 + Math.abs(p.v) * 0.04); }
