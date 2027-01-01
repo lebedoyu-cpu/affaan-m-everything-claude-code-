@@ -354,6 +354,11 @@ const PATTERN = {
   strips2({ c, f, j, t }) { return f && (Math.abs(t - 0.28) < 0.06 || Math.abs(t - 0.72) < 0.06) ? [c.accent, 'L', c.accent] : [c.wall, 'W']; },
   // Dzhangildina 3: tall brick house, red and ochre sections next to each other.
   duo({ c, f, j }) { const w = !f || j < 2 || j > 4 ? c.accent : c.wall; return j === 2 || j === 5 ? [w, 'L', w] : [w, 'W']; },
+  // «Фамильные кварталы»: sections of white, brown, red and graphite, dark panels beside the windows, a grey base. After the builder's pictures.
+  family({ spec, c, f, j, t }) {
+    const k = Math.min(spec.tones.length - 1, Math.floor(t * spec.tones.length)), w = f < 2 ? MIST : (spec.paints ||= spec.tones.map(col))[k];
+    return j === 3 ? [w, f ? 'S' : 'W', c.accent] : [w, 'W', f > 1 && w.r + w.g > 0.9 ? c.accent : null, j % 2 ? 'pair' : null];
+  },
   // Volgogradskaya 36: five storeys of white panels on a coloured plinth.
   pale({ c, f, j }) { return f && (j === 2 || j === 4) ? [c.wall, 'L', c.wall] : [c.wall, 'W']; },
   // Salmyshskaya 48: wavy yellow loggias in two widths, light blue strips between them, a shaft of open balconies.
@@ -406,6 +411,8 @@ export function farColours(spec, h, l, back, end) {
   if (spec.scheme === 'mall') return [[0, 1, 0, h, col(spec.mall || '#b98d74')]];
   if (spec.scheme === 'villa' || spec.scheme === 'auto3' || spec.scheme === 'salon') return [[0, 1, 0, h, col(spec.wall)]];
   if (spec.scheme === 'sever') return [[0, 1, 0, h, col(spec.wall)]];
+  if (spec.scheme === 'school') return l < 15 ? [[0, 1, 0, h, col(spec.accent)]] : [[0, 1, 0, 1.1, col(spec.detail)], [0, 1, 1.1, h, col(spec.wall)]];
+  if (spec.scheme === 'gates') return [[0, 1, 0, h * 0.62, col(spec.wall)], [0, 1, h * 0.62, h, col(spec.top)]];
   if (spec.scheme === 'bazaar') return [[0, 1, 0, h - 1.5, col(spec.mall)], [0, 1, h - 1.5, h, col(spec.accent)]];
   const fin = spec.scheme === 'fins', paint = PATTERN[spec.scheme]; if (!fin && !paint) return null;
   const n = spec.floors, first = spec.shops ? 4 : 3.3, storey = (h - 0.4 - first) / (n - 1), level = f => f >= n ? h : f > 0 ? first + storey * (f - 1) : 0, chance = () => false, out = [];
@@ -441,6 +448,8 @@ function tower(d, walls, h, spec, rnd, fronts, main, near) {
   if (spec.scheme === 'salon') return salon(d, walls, h, spec, rnd);
   if (spec.scheme === 'auto3') return auto3(d, walls, h, spec, rnd);
   if (spec.scheme === 'sever') return sever(d, walls, h, spec, rnd);
+  if (spec.scheme === 'school') return school(d, walls, h, spec, rnd, near);
+  if (spec.scheme === 'gates') return gates(d, walls, h, spec, rnd, near);
   const n = spec.floors, skin = spec.brick ? d.brick : d.plaster, paint = PATTERN[spec.scheme], s = STYLE.panel, frame = FRAME[0];
   const c = { wall: col(spec.wall), accent: col(spec.accent || spec.wall), third: spec.detail ? col(spec.detail) : null }; c.top = col(spec.top || spec.accent || spec.wall); c.third ||= spec.scheme === 'akv' || spec.scheme === 'low' ? null : c.accent;
   const first = spec.shops ? 4 : 3.3, storey = (h - 0.4 - first) / (n - 1), level = f => f ? first + storey * (f - 1) : 0, longest = Math.max(...walls.map(w => w.l)), line = spec.scheme === 'bays' || spec.scheme === 'brick5' ? col(spec.trim) : spec.scheme === 'long' ? c.wall.clone().multiplyScalar(0.55) : spec.scheme === 'pale' ? c.wall.clone().multiplyScalar(0.8) : null, chance = p => rnd() < p;
@@ -490,7 +499,8 @@ function tower(d, walls, h, spec, rnd, fronts, main, near) {
         }
         if (kind === 'W' && f && second) { const y = y0 + 0.8; w.flat(d.plaster, m + 0.9, Math.min(m + 1.5, u1), y, y + 1.5, 0.015, second); if (belt === 'pair') w.flat(d.plaster, Math.max(m - 1.5, u0), m - 0.9, y, y + 1.5, 0.015, second); }
         if (belt && belt !== 'pair' && kind !== 'S' && kind !== 'O') w.flat(skin, u0, u1, y0 - 0.45, y0 + (kind === 'L' ? 0 : 0.5), 0.02, belt);
-        if (f && f < n - 1 && kind === 'W' && chance(0.07)) { w.box(d.metal, m - 0.4, m + 0.4, y0 + 0.1, y0 + 0.65, 0.05, 0.38, LIGHT); } // air conditioner
+        if (spec.scheme === 'family' && f > 1 && kind === 'W' && (f + j) % 2) { w.box(d.metal, m - 0.55, m + 0.55, y0 + 0.02, y0 + 0.78, 0.04, 0.5, DARK); } // black basket under the window
+        else if (f && f < n - 1 && kind === 'W' && chance(0.07)) { w.box(d.metal, m - 0.4, m + 0.4, y0 + 0.1, y0 + 0.65, 0.05, 0.38, LIGHT); } // air conditioner
       }
       fill(h, null);
       if (bayFrom >= 0) {
@@ -669,6 +679,44 @@ function sever(d, walls, h, spec, rnd) {
     if (w.l > 20) w.box(d.metal, 0, w.l, 3.3, 4, 0, 1.6, olive);
   }
   cap(d.stone, walls.map(w => [w.ax, w.az]), h, LIGHT);
+}
+
+/** School of the 1980s: pale panels with wide windows, blind ends of ochre brick, a painted plinth. After photos of school 23, Prostornaya 4. */
+function school(d, walls, h, spec, rnd, near) {
+  const panel = col(spec.wall), brick = col(spec.accent), paint = col(spec.detail), seam = panel.clone().multiplyScalar(0.72), n = spec.floors, step = (h - 1.2) / n;
+  for (const w of walls) {
+    const p = w.at(w.l / 2, 0, 0.7), blind = w.l < 15 || near(p[0], p[2]), edge = blind ? 0 : Math.min(3, w.l * 0.1);
+    if (blind) { w.flat(d.brick, 0, w.l, 1.1, h, 0, brick); w.flat(d.plaster, 0, w.l, 0, 1.1, 0.04, paint); continue; }
+    w.flat(d.plaster, edge, w.l - edge, 1.1, h, 0, panel); w.flat(d.plaster, 0, w.l, 0, 1.1, 0.04, paint); for (const a of [0, w.l - edge]) w.box(d.brick, a, a + edge, 1.1, h, 0, 0.25, brick);
+    const k = Math.max(1, Math.round((w.l - edge * 2) / 6)), bay = (w.l - edge * 2) / k;
+    for (let f = 0; f < n; f++) {
+      const y = 1.1 + step * f, lo = y + 0.75, hi = Math.min(y + step - 0.45, lo + 2.1); w.flat(d.plaster, edge, w.l - edge, y - 0.025, y + 0.025, 0.012, seam);
+      for (let i = 0; i < k; i++) {
+        const a = edge + bay * i + 0.4, e = a + bay - 0.8, sd = Math.floor(rnd() * 1000) / 1000; w.flat(d.glass, a, e, lo, hi, 0.03, WHITE, [[0, 0, sd, 0], [1, 0, sd, 0], [1, 1, sd, 0], [0, 1, sd, 0]]);
+        for (let q = 0; q <= 4; q++) { const u = a + (e - a) * q / 4; w.box(d.trim, u - 0.04, u + 0.04, lo, hi, 0.02, 0.08, LIGHT); } w.box(d.trim, a, e, hi - 0.65, hi - 0.59, 0.02, 0.08, LIGHT); w.box(d.metal, a - 0.05, e + 0.05, lo - 0.08, lo, 0, 0.14, LIGHT);
+        w.flat(d.plaster, a - 0.42, a - 0.38, y, y + step, 0.012, seam);
+      }
+    }
+    w.moulding(d.metal, [[0, h - 0.25], [0.1, h - 0.25], [0.1, h], [-0.3, h]], LIGHT);
+  }
+  cap(d.stone, walls.map(w => [w.ax, w.az]), h, LIGHT);
+}
+
+/** Workshop row: painted wall, pale band with small barred windows, coloured gates, a signboard along the roof. After a photo of Teatralnaya 37. */
+function gates(d, walls, h, spec, rnd, near) {
+  const skin = col(spec.wall), band = col(spec.top), gate = col(spec.accent), rim = spec.detail ? col(spec.detail) : null, dark = col('#2b3036'), rough = col('#a39a8c'), high = Math.min(3.3, h * 0.62);
+  for (const w of walls) {
+    const p = w.at(w.l / 2, 0, 0.7), k = Math.max(1, Math.round(w.l / 7)), bay = w.l / k;
+    w.flat(d.stone, 0, w.l, 0, 0.8, 0.02, rough); w.flat(d.plaster, 0, w.l, 0.8, h * 0.62, 0, skin); w.flat(d.plaster, 0, w.l, h * 0.62, h, 0, band); if (w.l < 9 || near(p[0], p[2])) continue;
+    for (let i = 0; i < k; i++) {
+      const c = bay * (i + 0.5), open = rnd() < 0.18;
+      w.flat(d.metal, c - 1.7, c + 1.7, 0.03, high, 0.04, open ? dark : gate); w.box(d.metal, c - 1.8, c + 1.8, high, high + 0.12, 0, 0.1, dark); for (const u of [-1.8, 1.7]) w.box(d.metal, c + u, c + u + 0.1, 0, high, 0, 0.1, dark);
+      if (!open) { w.flat(d.metal, c - 0.02, c + 0.02, 0.05, high, 0.05, dark); w.flat(d.metal, c + 0.5, c + 1.2, 0.1, 2, 0.05, gate.clone().multiplyScalar(0.8)); }
+      if (h > 4.6) { w.flat(d.curtain, c - 1, c + 1, h * 0.62 + 0.35, h * 0.62 + 1.15, 0.03, dark, roomy(rnd)); for (let q = -2; q <= 2; q++) w.flat(d.metal, c + q * 0.4 - 0.02, c + q * 0.4 + 0.02, h * 0.62 + 0.35, h * 0.62 + 1.15, 0.05, LIGHT); }
+    }
+    if (rim) w.box(d.metal, 0, w.l, h - 0.1, h + 0.25, -0.1, 0.12, rim);
+  }
+  cap(d.stone, walls.map(w => [w.ax, w.az]), h, SHADE);
 }
 
 /** One-storey shop row built on to the street front. */
