@@ -5,7 +5,7 @@ import { shared } from './look.js';
 
 const at = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
-function board(text, back, ink, w = 1024, h = 200) {
+export function board(text, back, ink, w = 1024, h = 200) {
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = h; g.fillStyle = back; g.fillRect(0, 0, w, h); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
   let s = h * 0.72; do g.font = `800 ${s}px "Unbounded", sans-serif`; while (g.measureText(text).width > w * 0.92 && (s -= 3) > 12); g.fillText(text, w / 2, h / 2 + 6);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#fff', roughness: 0.5 }); return { m, ratio: w / h };

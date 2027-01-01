@@ -352,6 +352,10 @@ const PATTERN = {
   long({ c, j }) { return j === 0 || j === 3 || j === 6 ? [c.wall, 'W'] : [c.wall, 'L', c.accent]; },
   // Dzerzhinskogo 9: plain light walls and two dark blue strips from the ground to the roof.
   strips2({ c, f, j, t }) { return f && (Math.abs(t - 0.28) < 0.06 || Math.abs(t - 0.72) < 0.06) ? [c.accent, 'L', c.accent] : [c.wall, 'W']; },
+  // Dzhangildina 3: tall brick house, red and ochre sections next to each other.
+  duo({ c, f, j }) { const w = !f || j < 2 || j > 4 ? c.accent : c.wall; return j === 2 || j === 5 ? [w, 'L', w] : [w, 'W']; },
+  // Volgogradskaya 36: five storeys of white panels on a coloured plinth.
+  pale({ c, f, j }) { return f && (j === 2 || j === 4) ? [c.wall, 'L', c.wall] : [c.wall, 'W']; },
   // Salmyshskaya 48: wavy yellow loggias in two widths, light blue strips between them, a shaft of open balconies.
   wave({ c, f, j }) {
     if (j === 1 || j === 5) return [c.wall, f ? 'B' : 'W', f % 5 === 3 ? c.third : c.accent];
@@ -400,6 +404,7 @@ const PATTERN = {
  */
 export function farColours(spec, h, l, back, end) {
   if (spec.scheme === 'mall') return [[0, 1, 0, h, col(spec.mall || '#b98d74')]];
+  if (spec.scheme === 'villa' || spec.scheme === 'auto3' || spec.scheme === 'salon') return [[0, 1, 0, h, col(spec.wall)]];
   if (spec.scheme === 'sever') return [[0, 1, 0, h, col(spec.wall)]];
   if (spec.scheme === 'bazaar') return [[0, 1, 0, h - 1.5, col(spec.mall)], [0, 1, h - 1.5, h, col(spec.accent)]];
   const fin = spec.scheme === 'fins', paint = PATTERN[spec.scheme]; if (!fin && !paint) return null;
@@ -432,10 +437,13 @@ export function farColours(spec, h, l, back, end) {
 function tower(d, walls, h, spec, rnd, fronts, main, near) {
   if (spec.scheme === 'mall') return mall(d, walls, h, spec, rnd, fronts, near);
   if (spec.scheme === 'bazaar') return bazaar(d, walls, h, spec, rnd);
+  if (spec.scheme === 'villa') return villa(d, walls, h, spec, rnd);
+  if (spec.scheme === 'salon') return salon(d, walls, h, spec, rnd);
+  if (spec.scheme === 'auto3') return auto3(d, walls, h, spec, rnd);
   if (spec.scheme === 'sever') return sever(d, walls, h, spec, rnd);
   const n = spec.floors, skin = spec.brick ? d.brick : d.plaster, paint = PATTERN[spec.scheme], s = STYLE.panel, frame = FRAME[0];
   const c = { wall: col(spec.wall), accent: col(spec.accent || spec.wall), third: spec.detail ? col(spec.detail) : null }; c.top = col(spec.top || spec.accent || spec.wall); c.third ||= spec.scheme === 'akv' || spec.scheme === 'low' ? null : c.accent;
-  const first = spec.shops ? 4 : 3.3, storey = (h - 0.4 - first) / (n - 1), level = f => f ? first + storey * (f - 1) : 0, longest = Math.max(...walls.map(w => w.l)), line = spec.scheme === 'bays' || spec.scheme === 'brick5' ? col(spec.trim) : spec.scheme === 'long' ? c.wall.clone().multiplyScalar(0.55) : null, chance = p => rnd() < p;
+  const first = spec.shops ? 4 : 3.3, storey = (h - 0.4 - first) / (n - 1), level = f => f ? first + storey * (f - 1) : 0, longest = Math.max(...walls.map(w => w.l)), line = spec.scheme === 'bays' || spec.scheme === 'brick5' ? col(spec.trim) : spec.scheme === 'long' ? c.wall.clone().multiplyScalar(0.55) : spec.scheme === 'pale' ? c.wall.clone().multiplyScalar(0.8) : null, chance = p => rnd() < p;
   const wide = Math.max(...walls.map((w, i) => fronts[i].dot > 0.4 ? w.l : 0)), axis = walls.find(w => w.l === longest);
   walls.forEach((w, wi) => {
     const mid = w.at(w.l / 2, 0, 0.7), end = longest > 24 && w.l > 7 && w.l < 21 && w.k0 > 0.3 && w.k1 > 0.3, street = fronts[wi].dot > 0.4 && w.l > wide * 0.5;
@@ -493,6 +501,7 @@ function tower(d, walls, h, spec, rnd, fronts, main, near) {
       if (count >= PER && j === 3 && (spec.scheme === 'low' || spec.scheme === 'mir' || spec.scheme === 'bays' || spec.scheme === 'geo')) attic(d, skin, w, u0 - (spec.scheme === 'bays' ? 2.4 : 0), u1 + (spec.scheme === 'bays' ? 2.4 : 0), -3.2, 0.04, h, h + 2.4, spec.scheme === 'bays' ? c.top : c.third || c.accent);
     }
     if (line) for (let f = 1; f < n; f++) w.flat(d.trim, 0, w.l, level(f) - 0.05, level(f) + 0.05, 0.02, line);
+    if (spec.scheme === 'pale') w.box(d.plaster, 0, w.l, 0, 0.95, 0, 0.09, c.accent);
     if (spec.scheme === 'geo') w.box(skin, 0, w.l, first - 0.45, first + 0.15, 0, 0.06, c.accent, false);
     if (shops) { w.box(d.metal, 0, w.l, 3.0, 3.85, 0, 0.14, spec.scheme === 'akv' ? GREY : c.third || DARK); boards(d, w, spec, rnd, first, count, 0, bay, -1, 0.14); }
     w.moulding(d.stone, [[0.07, 0], [0.07, 0.5], [0, 0.55]], col('#9b978f'));
@@ -590,6 +599,56 @@ function bazaar(d, walls, h, spec, rnd) {
     w.moulding(d.metal, [[0, top], [0.55, top + 0.12], [0.62, h], [-0.4, h + 0.06]], orange);
   }
   cap(d.stone, walls.map(w => [w.ax, w.az]), h, LIGHT);
+}
+
+const roomy = rnd => { const s = Math.floor(rnd() * 1000) / 1000; return [[0, 0, s, 1], [1, 0, s, 1], [1, 1, s, 1], [0, 1, s, 1]]; };
+
+/** Hotel «Villa de Idalgo», Volgogradskaya 3: sand-coloured stone, banded piers and tall dark glass between them. After photos. */
+function villa(d, walls, h, spec, rnd) {
+  const stone = col(spec.wall), light = stone.clone().lerp(WHITE, 0.25), groove = stone.clone().multiplyScalar(0.68), dim = col('#66737c'), mid = h * 0.47;
+  for (const w of walls) {
+    const n = Math.max(1, Math.round(w.l / 4.4)), bay = w.l / n;
+    w.flat(d.stone, 0, w.l, 0, 0.6, 0.06, groove); w.flat(d.plaster, 0, w.l, 0.6, h, 0, stone);
+    if (w.l > 3) for (let i = 0; i < n; i++) for (const [y0, y1] of [[0.7, mid - 0.45], [mid + 0.35, h - 1.5]]) {
+      const a = bay * i + 0.65, e = bay * (i + 1) - 0.65; w.flat(d.curtain, a, e, y0, y1, 0.03, dim, roomy(rnd));
+      for (const u of [a, (a + e) / 2, e]) w.box(d.trim, u - 0.05, u + 0.05, y0, y1, 0.02, 0.1, col('#4a3f35')); w.box(d.trim, a, e, y1 - 0.9, y1 - 0.82, 0.02, 0.1, col('#4a3f35'));
+    }
+    for (let i = 0; i <= n; i++) { const a = Math.max(0, bay * i - 0.5), e = Math.min(w.l, bay * i + 0.5); w.box(d.plaster, a, e, 0, h - 1.1, 0, 0.3, light); for (let y = 0.9; y < h - 1.4; y += 0.62) w.flat(d.plaster, a, e, y, y + 0.06, 0.31, groove); }
+    w.moulding(d.plaster, [[0, mid - 0.3], [0.38, mid - 0.2], [0.38, mid + 0.1], [0, mid + 0.2]], light);
+    w.moulding(d.plaster, [[0, h - 1.2], [0.4, h - 1.1], [0.4, h - 0.9], [0.75, h - 0.45], [0.75, h - 0.15], [0, h]], light);
+  }
+  cap(d.stone, walls.map(w => [w.ax, w.az]), h, light);
+}
+
+/** Car showroom: a glass hall under a deep metal band, workshop gates on the long walls. */
+function salon(d, walls, h, spec, rnd) {
+  const skin = col(spec.wall), seam = skin.clone().multiplyScalar(0.7), gate = col(spec.accent), dark = col('#2b3238'), dim = col('#7d8b95'), top = h * 0.68;
+  for (const w of walls) {
+    const n = Math.max(1, Math.round(w.l / 4)), bay = w.l / n; w.flat(d.stone, 0, w.l, 0, 0.35, 0.03, dark); w.flat(d.metal, 0, w.l, 0.35, h, 0, skin);
+    for (let i = 0; i < n; i++) {
+      const a = bay * i, e = a + bay, shop = w.l < 45 || i < n * 0.55;
+      if (shop) { for (const [y0, y1] of [[0.35, 2.9], [2.95, top]]) w.flat(d.curtain, a + 0.04, e - 0.04, y0, y1, 0.03, dim, roomy(rnd)); w.box(d.metal, Math.max(0, a - 0.05), a + 0.05, 0.35, top, 0, 0.12, dark); }
+      else { w.box(d.metal, a + 0.35, e - 0.35, 0.05, 3.6, 0, 0.06, gate); for (let y = 0.6; y < 3.5; y += 0.6) w.flat(d.metal, a + 0.35, e - 0.35, y, y + 0.03, 0.07, seam); w.flat(d.curtain, a + 0.2, e - 0.2, 4.3, top, 0.03, dim, roomy(rnd)); }
+    }
+    w.box(d.metal, 0, w.l, top, h, 0, 0.35, skin); for (let u = 2; u < w.l; u += 2) w.flat(d.metal, u - 0.015, u + 0.015, top, h, 0.36, seam);
+  }
+  cap(d.stone, walls.map(w => [w.ax, w.az]), h, skin);
+}
+
+/** «3 AUTO», Volgogradskaya 9: grey cassettes, bronze glass in the middle of the narrow ends. After a photo. */
+function auto3(d, walls, h, spec, rnd) {
+  const skin = col(spec.wall), seam = skin.clone().multiplyScalar(0.72), bronze = col('#c08a66'), dark = col('#4b555d'), rows = Math.max(2, Math.round(h / 3.4)), step = (h - 0.6) / rows;
+  for (const w of walls) {
+    const narrow = w.l < 24, a = narrow ? w.l * 0.2 : 0, e = narrow ? w.l * 0.8 : 0, n = Math.max(1, Math.round(w.l / 3)), bay = w.l / n;
+    w.flat(d.stone, 0, w.l, 0, 0.5, 0.03, dark); w.flat(d.metal, 0, w.l, 0.5, h, 0, skin);
+    for (let y = 0.5; y < h; y += 1.1) w.flat(d.metal, 0, w.l, y, y + 0.03, 0.012, seam); for (let u = 1.5; u < w.l; u += 1.5) w.flat(d.metal, u - 0.015, u + 0.015, 0.5, h, 0.012, seam);
+    for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) { const c = bay * (i + 0.5); if (narrow && c > a - 0.6 && c < e + 0.6) continue; w.flat(d.curtain, c - bay * 0.4, c + bay * 0.4, step * r + 1.2, step * r + 2.7, 0.03, dark, roomy(rnd)); }
+    if (narrow) {
+      w.box(d.metal, a, e, 0, h + 1.6, 0, 1.2, skin); const k = Math.round((e - a) / 1.6), s = (e - a) / k;
+      for (let r = 0; r < rows + 1; r++) for (let i = 0; i < k; i++) { const x0 = a + s * i + 0.04, x1 = a + s * (i + 1) - 0.04, y0 = step * r + 0.5, y1 = Math.min(h + 1.4, step * (r + 1) + 0.44); if (rnd() < 0.45) w.flat(d.curtain, x0, x1, y0, y1, 1.22, bronze, roomy(rnd)); else w.flat(d.metal, x0, x1, y0, y1, 1.22, col('#6e5a50').multiplyScalar(0.55 + rnd() * 0.3)); }
+    }
+  }
+  cap(d.stone, walls.map(w => [w.ax, w.az]), h, skin);
 }
 
 /** Shopping centre «Север»: silver cassettes, low strips of windows in three rows, an olive canopy; the round corner is orange. After a photo of May 2018. */
