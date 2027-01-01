@@ -17,6 +17,9 @@ const SETUP = {
   van: { mass: 2900, power: 110e3, reach: 0.99, top: 39, drive: 0, cg: 0.95, front: 0.5, stiff: 7, calm: 1, tyre: 0.9 },
 };
 
+/** For the garage: horsepower and top speed in km/h. */
+export const figures = type => SETUP[type] && { hp: Math.round(SETUP[type].power / 735.5), top: Math.round(SETUP[type].top * 3.6) };
+
 /** Ready numbers of one car type. */
 const made = {};
 export function setup(type, s) {

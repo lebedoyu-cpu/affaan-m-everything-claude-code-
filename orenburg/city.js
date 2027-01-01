@@ -423,7 +423,8 @@ export class City {
       mesh.renderOrder = order; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
       scene.add(mesh);
     };
-    const base = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2), mats.ground);
+    // In cells: the depth of a triangle kilometres long is not exact, and the ground would swallow the upper half of a near car.
+    const base = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000, 100, 100).rotateX(-Math.PI / 2), mats.ground);
     base.renderOrder = -20; base.receiveShadow = true;
     scene.add(base);
 

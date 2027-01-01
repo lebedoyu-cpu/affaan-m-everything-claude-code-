@@ -1,6 +1,6 @@
 // Mini map and full-screen map.
-const ROAD = ['#e9a23b', '#e9a23b', '#fff', '#fff', '#fff', '#fff', '#fff', '#fff'];
-const AREA = { g: '#c5d3a4', f: '#aec48f', p: '#b7d3a0', b: '#ecdcae', s: '#ded6c8', w: '#8db9cf' };
+const ROAD = ['#e3e6eb', '#e3e6eb', '#b4b9c3', '#a6acb7', '#8a909c', '#757b87', '#666c77', '#525761'];
+const AREA = { g: '#222b24', f: '#203024', p: '#24382a', b: '#33302a', s: '#20232a', w: '#1f4560' }, LAND = '#15171b';
 const ORDER = 'gfpbsw';
 
 export class MapView {
@@ -30,7 +30,7 @@ export class MapView {
 
   small(canvas, p, route, target) {
     const g = canvas.getContext('2d'), S = canvas.width, k = S / 420, c = this.city;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#e8e3d6'; g.fillRect(0, 0, S, S);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = LAND; g.fillRect(0, 0, S, S);
     g.translate(S / 2, S * 0.6); g.rotate(p.yaw); g.scale(k, k); g.translate(-p.x, -p.z);
     for (const a of this.areas) if (a.box[0] < p.x + 330 && a.box[2] > p.x - 330 && a.box[1] < p.z + 330 && a.box[3] > p.z - 330) { g.fillStyle = a.color; g.fill(a.path, 'evenodd'); }
     g.lineCap = g.lineJoin = 'round';
@@ -69,14 +69,14 @@ export class MapView {
     if (canvas.width !== Math.round(W * d)) { canvas.width = Math.round(W * d); canvas.height = Math.round(H * d); }
     if (canvas.height !== Math.round(H * d)) canvas.height = Math.round(H * d);
     const base = () => g.setTransform(d, 0, 0, d, d * W / 2, d * H / 2);
-    base(); g.fillStyle = '#e8e3d6'; g.fillRect(-W, -H, W * 2, H * 2);
+    base(); g.fillStyle = LAND; g.fillRect(-W, -H, W * 2, H * 2);
     g.scale(k, k); g.translate(-this.cx, -this.cz); g.lineCap = g.lineJoin = 'round';
     for (const a of this.areas) { g.fillStyle = a.color; g.fill(a.path, 'evenodd'); }
     const width = [15, 14, 11, 9, 7.5, 6.5, 6, 4.5];
     for (let c = 7; c >= 0; c--) {
       if (c === 7 && k < 0.25 || c === 5 && k < 0.05) continue;
       const w = Math.max(width[c] * 1.25, (c < 2 ? 3 : c < 4 ? 2 : 1) / k);
-      g.strokeStyle = c < 2 ? '#c27f22' : '#cfc7b6'; g.lineWidth = w + 1.6 / k; g.stroke(this.roads[c]);
+      g.strokeStyle = '#0c0d10'; g.lineWidth = w + 1.6 / k; g.stroke(this.roads[c]);
       g.strokeStyle = ROAD[c]; g.lineWidth = w; g.stroke(this.roads[c]);
     }
     this.#route(g, route, Math.max(12, 5 / k));
@@ -86,13 +86,13 @@ export class MapView {
       if (Math.abs(x) > W / 2 + 40 || Math.abs(y) > H / 2 + 20 || used.some(u => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < (u[3] + h) / 2)) return false;
       used.push([x, y, w, h]); return true;
     };
-    g.textAlign = 'center'; g.font = '600 13px "Golos Text", sans-serif'; g.lineWidth = 4; g.strokeStyle = '#f7f3e9';
+    g.textAlign = 'center'; g.font = '600 13px "Golos Text", sans-serif'; g.lineWidth = 4; g.strokeStyle = '#0c0d10';
     for (const q of this.places) {
       const x = X(q.x), y = Z(q.z), w = g.measureText(q.name).width;
-      g.fillStyle = '#7a2e2a'; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill();
-      if (fits(x, y - 12, w)) { g.strokeText(q.name, x, y - 10); g.fillText(q.name, x, y - 10); }
+      g.fillStyle = '#ff3b30'; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill();
+      g.fillStyle = '#fff'; if (fits(x, y - 12, w)) { g.strokeText(q.name, x, y - 10); g.fillText(q.name, x, y - 10); }
     }
-    g.font = '500 12px "Golos Text", sans-serif'; g.fillStyle = '#4a4a44';
+    g.font = '500 12px "Golos Text", sans-serif'; g.fillStyle = '#c9cdd4';
     for (const l of this.labels) {
       if (k < (l.cls < 2 ? 0.12 : l.cls < 4 ? 0.22 : 0.45)) continue;
       const x = X(l.x), y = Z(l.z);

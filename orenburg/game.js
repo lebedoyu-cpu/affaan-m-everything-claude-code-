@@ -8,7 +8,7 @@ import { buildCentre } from './centre.js';
 import { buildYards } from './yards.js';
 import { MapView } from './map.js';
 import { Traffic, turn } from './traffic.js';
-import { body, glide, overlap, post, rest, setup, springs, step, strike, take } from './physics.js';
+import { body, glide, overlap, post, rest, setup, springs, step, strike, take, figures } from './physics.js';
 import { Picture } from './post.js';
 import { Trail } from './trail.js';
 import * as sound from './audio.js';
@@ -38,7 +38,7 @@ const lace = (() => {
   const g = $$('#lace g');
   return f => { g.forEach((e, i) => e.setAttribute('opacity', i < f * cols ? 1 : 0.16)); $('#lace').setAttribute('aria-valuenow', Math.round(f * 100)); };
 })();
-const TIPS = ['На карте можно выбрать место, и машина доедет туда сама.', 'Время суток и погода меняются в настройках.', 'Нажмите «Такси», чтобы возить пассажиров и зарабатывать.', 'Вертолёт взлетает прямо с дороги.', 'Урал здесь разделяет Европу и Азию.'];
+const TIPS = ['На карте можно выбрать место, и машина доедет туда сама.', 'Время суток и погода меняются в настройках.', 'Держите «Дрифт» и рулите: машина поедет боком.', 'Нажмите «Такси», чтобы возить пассажиров и зарабатывать.', 'Вертолёт взлетает прямо с дороги.', 'Урал здесь разделяет Европу и Азию.'];
 let tipNo = 0;
 const tips = setInterval(() => { $('#tip').textContent = TIPS[++tipNo % TIPS.length]; }, 4000);
 const frame = () => new Promise(r => setTimeout(r, 30));
@@ -93,7 +93,7 @@ async function boot() {
   addEventListener('resize', resize); resize();
   for (let i = 0; i < 60 && loadTiles(320); i++) if (i % 4 === 3) await frame();
   lace(1); clearInterval(tips);
-  setMode('start');
+  showStart(); setMode('start');
   let last = performance.now();
   renderer.setAnimationLoop(t => { const dt = Math.min((t - last) / 1000, 0.1); last = t; tick(dt); });
   joinRoom();
@@ -710,7 +710,11 @@ function moveCamera(dt) {
 
 function hud() {
   const p = G.pos;
-  $('#speed b').textContent = Math.round(Math.abs(p.v) * 3.6);
+  const fly = G.car.spec.fly, angle = fly ? 0 : Math.round(Math.abs(p.slip) * 57.3), sliding = angle > 7 && Math.abs(p.v) > 4;
+  $('#speed b').textContent = Math.round(Math.hypot(p.v, fly ? 0 : p.lat) * 3.6);
+  $('#speed span').textContent = fly ? 'км/ч' : p.v < -0.3 ? 'км/ч, задняя' : `км/ч, ${p.gear + 1}-я`;
+  $('#speed em').textContent = sliding ? `дрифт ${Math.min(angle, 90)}°` : '';
+  $('#speed .rpm').style.strokeDasharray = `${fly ? 0 : clamp(p.rpm * 84, 0, 100)} 200`;
   const r = city.road(p.x, p.z, p.y > 7 ? 0 : p.y, 25), name = r && r.e.name >= 0 ? city.names[r.e.name] : null;
   if (name) G.street = name;
   if (G.shown !== G.street) { G.shown = G.street; $('#street b').textContent = G.street; }
@@ -728,7 +732,7 @@ function choose(x, z, name) {
   if (G.choosing) {
     const near = city.road(x, z, null, 80), street = near && near.e.name >= 0 ? city.names[near.e.name] : 'Точка на карте';
     G.pick = { x, z, name: name || street }; $$('#places button').forEach(b => b.classList.toggle('on', b.textContent === name));
-    $('#go b').textContent = G.pick.name; $('#go span').textContent = name ? street : ''; $('#go').classList.add('show'); return;
+    $('#go b').textContent = G.pick.name; $('#go span').textContent = name && near && near.e.name >= 0 && street.toLowerCase() !== name.toLowerCase() ? street : ''; $('#go').classList.add('show'); return;
   }
   const route = setRoute(x, z);
   G.pick = route ? { x, z, name, route } : null;
@@ -743,12 +747,13 @@ function choose(x, z, name) {
 }
 
 const actions = {
-  garage() { sound.startAudio(); G.pos.v = 0; if (G.car.spec.fly) G.pos.y = Math.min(G.pos.y, 0); setMode('garage'); },
-  quick() { sound.startAudio(); setMode('drive'); hint(); },
+  garage() { G.fromStart = G.mode === 'start' || G.fromStart && G.mode === 'settings'; $('#garage-go').textContent = G.fromStart ? 'Готово' : 'Поехать'; showCar(); sound.startAudio(); G.pos.v = 0; if (G.car.spec.fly) G.pos.y = Math.min(G.pos.y, 0); setMode('garage'); },
+  quick() { G.fromStart = false; sound.startAudio(); setMode('drive'); hint(); },
   drive() {
     const t = $('#plate').value.toUpperCase().replace(/\s/g, '');
     if (!PLATE.test(t)) { $('#plate-note').textContent = 'Номер пишется так: О056РЕ56. Подходят буквы А, В, Е, К, М, Н, О, Р, С, Т, У, Х.'; return; }
     $('#plate-note').textContent = ''; G.plate = t; G.car.setPlate(t); store.set('plate', t); $('#plate').blur();
+    if (G.fromStart) { setMode('start'); showStart(); return; }
     setMode('drive'); hint();
   },
   /** Where the car appears: a place from the list or a point on the map. */
@@ -759,8 +764,8 @@ const actions = {
     place(t.x, t.z); G.camYaw = undefined; G.pick = null; endPick(); sound.startAudio(); setMode('drive'); hint();
   },
   map() { G.pick = null; endPick(); $('#go').classList.remove('show'); $$('#places button').forEach(b => b.classList.remove('on')); map.cx = G.pos.x; map.cz = G.pos.z; map.k = 0.16; setMode('map'); drawMap(); },
-  settings() { setMode('settings'); showSettings(); },
-  close() { const back = G.choosing; endPick(); setMode(back ? 'start' : 'drive'); },
+  settings() { G.fromStart = G.mode === 'start'; document.body.dataset.from = G.fromStart ? 'start' : ''; setMode('settings'); showSettings(); },
+  close() { const back = G.choosing || G.mode === 'settings' && G.fromStart; endPick(); setMode(back ? 'start' : 'drive'); },
   auto() { const t = G.pick; if (G.job) cancelJob(); setMode('drive'); if (goTo(t, true)) toast('Едем сами. Нажмите газ, чтобы взять руль'); },
   self() { const t = G.pick; if (G.job) cancelJob(); setMode('drive'); goTo(t, false); },
   taxi() { if (G.car.spec.fly) return toast('На вертолёте пассажиров не возим'); if (G.target && !G.job) cancelJob(); taxi(); },
@@ -770,6 +775,8 @@ const actions = {
 };
 function startPick() { G.choosing = true; document.body.dataset.pick = 'spawn'; $('#map h2').textContent = 'Где появиться?'; $('#go').classList.remove('show'); $$('#places button').forEach(b => b.classList.toggle('on', b.textContent === G.spawn.name)); }
 function endPick() { G.choosing = false; document.body.dataset.pick = ''; $('#map h2').textContent = 'Куда едем?'; }
+function showStart() { $('#pick-car').textContent = VEHICLES[G.type].name; $('#pick-place').textContent = G.spawn.name; }
+function showCar() { const f = figures(G.type); $('#car-name').textContent = VEHICLES[G.type].name; $('#car-spec').innerHTML = f && !VEHICLES[G.type].fly ? `<div><dt>${f.hp}</dt><dd>л. с.</dd></div><div><dt>${f.top}</dt><dd>км/ч</dd></div>` : ''; }
 function hint() { $('#keys').style.opacity = 1; setTimeout(() => { $('#keys').style.opacity = 0; }, 12000); }
 function showSettings() {
   const m = Math.floor(G.hour * 60); $('#hour').value = G.hour; $('#clock').textContent = `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -783,7 +790,7 @@ function buildUi() {
     b.onclick = () => { mark(); set(v); };
     box.append(b); if (v === chosen) mark();
   });
-  pickOne($('#vehicles'), Object.keys(VEHICLES), (b, v) => { b.textContent = VEHICLES[v].name; }, G.type, v => { G.type = v; store.set('type', v); if (G.job && VEHICLES[v].fly) cancelJob(); if (VEHICLES[v].black) $('#colors').children[1].click(); setVehicle(); });
+  pickOne($('#vehicles'), Object.keys(VEHICLES), (b, v) => { b.textContent = VEHICLES[v].name; }, G.type, v => { G.type = v; store.set('type', v); if (G.job && VEHICLES[v].fly) cancelJob(); if (VEHICLES[v].black) $('#colors').children[1].click(); setVehicle(); showCar(); });
   const names = ['Белый', 'Чёрный', 'Красный', 'Синий', 'Зелёный', 'Жёлтый'];
   pickOne($('#colors'), COLORS, (b, v) => { b.style.backgroundColor = v; b.setAttribute('aria-label', names[COLORS.indexOf(v)]); }, G.color, v => { G.color = v; store.set('color', v); G.car.setColor(v); });
   $('#plate').value = G.plate;

@@ -1,4 +1,4 @@
-// Lada Priora 2170 saloon, stock.
+// Lada Priora 2170 saloon, stock. Built from the factory dimensions; no reference photograph was available.
 import * as THREE from 'three';
 import { Car, band, block, bump, curve, inset, interior, letters, mix, move, over, plate, range, rect, ring, shape, sheet, side, split, step, sweep, wheel } from '../bodies.js';
 import { arch, doorMirror, glasshouse, handles, lamp, paintOn, panels, under } from './common.js';
@@ -9,8 +9,8 @@ const [F, B] = spec.ax, r = spec.r;
 export function build(s, level) {
   const C = new Car(s, level), fine = C.fine, Ro = r + 0.052;
   const low = curve([[-2.15, 0.24], [-1.8, 0.2], [-1, 0.2], [1, 0.21], [1.7, 0.24], [2.15, 0.29]]);
-  const edge = curve([[-2.1, 0.66], [-1.9, 0.715], [-1.6, 0.775], [-1.3, 0.82], [-0.9, 0.862], [-0.3, 0.89], [0.5, 0.915], [1.2, 0.94], [1.7, 0.95], [2.15, 0.94]]);
-  const mid = curve([[-2.15, 0.69], [-2.08, 0.715], [-1.95, 0.75], [-1.7, 0.805], [-1.4, 0.855], [-1.1, 0.895], [-0.9, 0.915], [1.4, 0.975], [1.7, 0.985], [2.0, 0.985], [2.17, 0.975]]);
+  const edge = curve([[-2.1, 0.685], [-1.9, 0.738], [-1.6, 0.788], [-1.3, 0.82], [-0.9, 0.862], [-0.3, 0.89], [0.5, 0.915], [1.2, 0.94], [1.7, 0.95], [2.15, 0.94]]);
+  const mid = curve([[-2.15, 0.71], [-2.08, 0.737], [-1.95, 0.774], [-1.7, 0.822], [-1.4, 0.855], [-1.1, 0.895], [-0.9, 0.915], [1.4, 0.975], [1.7, 0.985], [2.0, 0.985], [2.17, 0.975]]);
   const plan = curve([[-2.15, 0.76], [-1.9, 0.795], [-1.6, 0.818], [-1.3, 0.826], [-0.7, 0.822], [0.4, 0.824], [1, 0.828], [1.3, 0.826], [1.7, 0.805], [2, 0.775], [2.15, 0.75]]);
   const sec = curve([[0, 0.94], [0.07, 0.97], [0.16, 0.982], [0.34, 0.99], [0.5, 0.998], [0.62, 1], [0.74, 0.992], [0.86, 0.975], [0.93, 0.955], [0.975, 0.93], [1, 0.9]]);
   const form = {
@@ -18,7 +18,7 @@ export function build(s, level) {
     width: (z, y, h) => { let w = plan(z) * sec(h); for (const c of s.ax) { const d = Math.hypot(z - c, y - r); w += 0.014 * bump(d, Ro, 0.05) * step(r - 0.25, r + 0.05, y); } return w; },
     nose: (x, y) => -(curve([[0.22, 2.09], [0.3, 2.14], [0.4, 2.17], [0.5, 2.175], [0.56, 2.16], [0.66, 2.135], [0.72, 2.08]])(y) - 0.07 * (x / 0.8) ** 2 - 0.16 * Math.abs(x / 0.8) ** 3.2),
     tail: (x, y) => curve([[0.28, 2.09], [0.38, 2.15], [0.52, 2.175], [0.6, 2.165], [0.64, 2.135], [0.8, 2.125], [0.92, 2.115], [0.97, 2.1]])(y) - 0.05 * (x / 0.8) ** 2 - 0.08 * Math.abs(x / 0.8) ** 4,
-    top: (x, z, u) => mix(mid(z), edge(z), u ** 2.5) + (z < -0.7 ? 0.006 * bump(u, 0.5, 0.1) * step(-2.1, -1.7, z) : 0),
+    top: (x, z, u) => mix(mid(z), edge(z), u ** 2.5) + (z < -0.7 ? 0.013 * bump(u, 0.52, 0.12) * step(-2.1, -1.7, z) : 0),
   };
   let { shell, top } = C.body(form);
   const roof = curve([[-0.45, 1.29], [-0.25, 1.345], [0, 1.39], [0.3, 1.416], [0.6, 1.418], [0.9, 1.395], [1.1, 1.36], [1.3, 1.31]]);
@@ -32,7 +32,7 @@ export function build(s, level) {
   const A = z => C.ao(p => p[2] > z), fr = (sh, d, kind, walls = kind, z = -1.65) => { const p = C.cut(shell, v => Math.max(sh.d(v[0], v[1]), v[2] - z)); shell = p.out; C.recess(p, level ? d : 0.004, kind, walls); return p; };
 
   // --- Front: drop-shaped lamps, slim grille with a bright bar and the boat, wide smile below. ---
-  const la = shape([[0.375, 0.612, 0.015], [0.47, 0.545, 0.05], [0.64, 0.51, 0.08], [0.79, 0.545, 0.06], [0.84, 0.67, 0.04], [0.81, 0.755, 0.04], [0.65, 0.728, 0.08], [0.5, 0.672, 0.06]]);
+  const la = shape([[0.375, 0.612, 0.015], [0.47, 0.545, 0.05], [0.64, 0.51, 0.08], [0.79, 0.545, 0.06], [0.85, 0.67, 0.04], [0.83, 0.772, 0.04], [0.66, 0.738, 0.08], [0.5, 0.676, 0.06]]);
   shell = lamp(C, shell, v => Math.max(la.d(v[0], v[1]), v[2] + 1.66), { deep: 0.045, back: 'satin', draw: (fl, md) => {
     for (const [x, y, q] of [[0.505, 0.613, 0.045], [0.645, 0.615, 0.066]]) { paintOn(C, 'chrome', md, { d: (u, v) => Math.abs(Math.hypot(u - x, v - y) - q) - 0.005 }); paintOn(C, 'dark', fl, { d: (u, v) => Math.abs(Math.hypot(u - x, v - y) - q - 0.01) - 0.006 }); paintOn(C, 'head', fl, ring(x, y, q - 0.006)); paintOn(C, 'mirror', md, ring(x, y, 0.014)); }
     paintOn(C, 'trim0', fl, shape([[0.735, 0.58], [0.79, 0.59], [0.8, 0.69], [0.74, 0.69]], 0.01)); } });
@@ -51,7 +51,8 @@ export function build(s, level) {
   // --- Tail: tall drop lamps on the corners, niche for the plate under a bright bar. ---
   const rr = (sh, z = 1.6) => v => Math.max(sh.d(v[0], v[1]), z - v[2]);
   const tl = shape([[0.5, 0.865, 0.02], [0.57, 0.72, 0.06], [0.64, 0.635, 0.03], [0.9, 0.635, 0.02], [0.9, 0.915, 0.02], [0.7, 0.93, 0.05], [0.5, 0.915, 0.02]]);
-  shell = lamp(C, shell, rr(tl, 1.76), { glass: 'lensr', far: 'tail', back: 'satin', draw: (fl, md) => { paintOn(C, 'tail', fl, { d: (x, y) => Math.hypot(x - 0.61, y - 0.85) - 0.046 }); paintOn(C, 'tail', fl, { d: (x, y) => Math.hypot(x - 0.635, y - 0.73) - 0.04 }); for (const [y, q] of [[0.85, 0.052], [0.73, 0.046]]) paintOn(C, 'chrome', md, { d: (u, v) => Math.abs(Math.hypot(u - (y > 0.8 ? 0.61 : 0.635), v - y) - q) - 0.004 }); } });
+  shell = lamp(C, shell, rr(tl, 1.76), { glass: 'lensr', far: 'tail', back: 'trim1', draw: (fl, md) => { paintOn(C, 'tail', fl, { d: (x, y) => Math.hypot(x - 0.61, y - 0.85) - 0.046 }); paintOn(C, 'tail', fl, { d: (x, y) => Math.hypot(x - 0.635, y - 0.73) - 0.04 }); for (const [y, q] of [[0.85, 0.052], [0.73, 0.046]]) paintOn(C, 'chrome', md, { d: (u, v) => Math.abs(Math.hypot(u - (y > 0.8 ? 0.61 : 0.635), v - y) - q) - 0.004 }); } });
+  if (C.b.trim1) { const l = C.b.trim1; delete C.b.trim1; for (const q of l) (C.b.trim ||= []).push([q[0], q[1], '#a3121a']); }
   { const g = shape([[-0.6, 0.665, 0], [0.3, 0.665, 0.03], [0.36, 0.8, 0.03], [-0.6, 0.8, 0]]), p = C.cut(shell, rr(g)); shell = p.out; C.put('paint', inset(p.inn, 0.025)); if (level) C.put('paint', band(p.edge, [[0, -0.025], [0, 0]], 20)); }
   C.put('chrome', sweep(C.trace('rear', 0, 0.822, 0.37, 0.818, fine ? 10 : 3, 0.006), rect(0.02, 0.026, 0.006)));
   C.skirt('dark', A(1.75), 0.5, 0.29, [[-0.05, -0.02], [0.004, -0.018], [0.008, 0.03], [-0.05, 0.03]], { n: 22 });
@@ -71,7 +72,7 @@ export function build(s, level) {
     ws: v => { const a = Math.abs(v[0]); return Math.max(v[2] + 0.17, a - mix(0.675, 0.51, (v[1] - 0.92) / 0.43), v[1] - 1.335 + 0.03 * a * a, 0.915 - v[1]); }, rw: v => { const a = Math.abs(v[0]); return Math.max(1.03 - v[2], a - mix(0.6, 0.48, (v[1] - 1) / 0.33), v[1] - 1.315, 1.0 - v[1]); } });
   doorMirror(C, 0.79, 0.9, -0.58, { w: 0.1, h: 0.065 }); handles(C, [0.1, 0.96], 0.79, { len: 0.19 });
   if (fine) { for (const x of [-0.36, 0.2]) C.put('dark', sweep(range(6).map(t => { const X = x + t * 0.5, k = 1 - (X / 0.7) ** 2; return [X, 0.935 + 0.02 * t, -0.9 - 0.085 * k + 0.05 * t]; }), rect(0.012, 0.014)), undefined, true); C.put('dark', new THREE.CylinderGeometry(0.003, 0.005, 0.38, 6), move(0, 1.52, 0.05, 1.0), true);
-    boat(C, 'rear', 0.885, 0.036, 0.004); C.stick('chrome', letters('PRIORA', 0.03, 0.7, 0.4), 'rear', -0.34, 0.88, 0.004, { one: true }); C.stick('chrome', letters('LADA', 0.026, 0.7, 0.4), 'rear', 0.36, 0.88, 0.002, { one: true }); }
+    boat(C, 'rear', 0.885, 0.036, 0.004); C.stick('chrome', letters('PRIORA', 0.03, 0.7, 0.4), 'rear', 0.34, 0.88, 0.004, { one: true }); C.stick('chrome', letters('LADA', 0.026, 0.7, 0.4), 'rear', -0.36, 0.88, 0.002, { one: true }); }
   interior(C, { floor: 0.28, belt: 0.9, dash: -0.5, seats: 0.2, back: 0.68, w: 0.68, front: -0.85, rear: 1.5, colour: '#3c3d3f', screens: false, top: 1.14 });
   under(C, 0.22, 0.66);
   return C.result([[0, 0.455, -2.2], [0, 0.73, 2.125]]);

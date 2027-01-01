@@ -6,7 +6,8 @@ import { glide, overlap, setup, strike } from './physics.js';
 
 const LIMIT = [17, 14, 13, 11, 10, 8, 6, 5];
 const COLORS = ['#e9eaea', '#b9bdc0', '#2a2d31', '#7d1f22', '#23456b', '#d6d2c6', '#5c6468', '#3f5a45', '#8a6a3f'].map(c => new THREE.Color(c));
-const TYPES = ['sedan', 'sedan', 'hatch', 'hatch', 'suv', 'suv', 'van', 'g63'];
+// Share of each kind among the other cars: Prioras everywhere, the costly ones rarely.
+const SHARE = { sedan: 16, hatch: 16, suv: 14, priora: 18, van: 7, gle: 3, g63: 2, m5: 2, maybach: 1, brabus: 1 }, TYPES = Object.entries(SHARE).flatMap(([k, n]) => Array(n).fill(k));
 export const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const RED = new THREE.Color(1.6, 0.06, 0.03), AMBER = new THREE.Color(1.7, 0.75, 0.05);
 const sizes = {}, size = type => sizes[type] ||= (s => { const q = setup(s.type, s.spec); return { hl: q.hl, hw: q.hw, mass: q.mass, inertia: q.inertia, lamp: s.spec.r * 1.4 + 0.3 }; })(type in VEHICLES && !VEHICLES[type].fly ? { type, spec: VEHICLES[type] } : { type: 'sedan', spec: VEHICLES.sedan });
@@ -15,7 +16,7 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 export class Traffic {
   constructor(city, scene, mats, cars, walkers) {
     this.city = city;
-    this.fleet = new Fleet(scene, ['sedan', 'hatch', 'suv', 'van', 'sport', 'g63'], cars + 12);
+    this.fleet = new Fleet(scene, [...Object.keys(SHARE), 'sport'], cars + 12);
     this.cars = Array.from({ length: cars }, (_, id) => ({ id, type: pick(TYPES), color: pick(COLORS), v: 8, dead: true, x: 1e6, z: 1e6, y: 0, yaw: 0, pitch: 0 }));
     this.phase = 0;
     this.grip = 1; this.held = new Map(); this.zones = new Map(); this.loose = new Set(); // pushed cars without drivers

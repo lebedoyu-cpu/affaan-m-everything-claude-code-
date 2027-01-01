@@ -44,8 +44,8 @@ export class Picture {
           if (gap > 0. && gap < t * .35 + .3) { float lo = t / 1.24, hi = t; for (int k = 0; k < 5; k++) { float m = (lo + hi) * .5; vec4 s2 = flat2 * vec4(w + r * m, 1.); vec2 a2 = s2.xy / s2.w * .5 + .5; if (s2.w > far(a2)) { hi = m; at = a2; } else lo = m; } float e = smoothstep(0., .1, at.x) * smoothstep(1., .9, at.x) * smoothstep(1., .88, at.y); gl_FragColor = vec4(min(texture2D(src, at).rgb, vec3(8.)), 1.) * e * mix(.05, 1., facing) * mix(.45, 1., pool) * wet * dry; return; } t *= 1.24; } }`, { ...view, src: v(null), turn: v(new THREE.Matrix3()), flat2: v(new THREE.Matrix4()), eye: v(new THREE.Vector3()), wet: v(0), lawn: v(1) });
     // Rays of a low sun through trees and between houses.
     this.rays = mat(`${DEPTH} uniform sampler2D src; uniform vec2 sun2; uniform float power;
-      void main(){ vec2 d = (sun2 - uv0) / 22.; vec2 at = uv0 + d * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))); vec3 sum = vec3(0.); float k = 1.;
-        for (int i = 0; i < 22; i++) { vec2 q = clamp(at, 0., 1.); sum += min(texture2D(src, q).rgb, vec3(4.)) * step(clip.y * .2, far(q)) * k * smoothstep(.45, .0, length(q - sun2)); k *= .95; at += d; } gl_FragColor = vec4(sum / 22. * power, 1.); }`, { ...view, src: v(null), sun2: v(new THREE.Vector2()), power: v(0) });
+      void main(){ vec2 d = (sun2 - uv0) / 36.; vec2 at = uv0 + d * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))); vec3 sum = vec3(0.); float k = 1.;
+        for (int i = 0; i < 36; i++) { vec2 q = clamp(at, 0., 1.); sum += min(texture2D(src, q).rgb, vec3(2.5)) * step(clip.y * .2, far(q)) * k * smoothstep(.45, .0, length(q - sun2)); k *= .97; at += d; } gl_FragColor = vec4(sum / 36. * power, 1.); }`, { ...view, src: v(null), sun2: v(new THREE.Vector2()), power: v(0) });
     this.film = mat(`${DEPTH} uniform sampler2D mirror, rays; uniform float shine, beam; uniform sampler2D src, glow, shade; uniform vec2 px; uniform float ao, night, seed; uniform vec3 sun, warm; uniform mat3 turn;
       vec3 rrt(vec3 v){ return (v * (v + .0245786) - .000090537) / (v * (.983729 * v + .4329510) + .238081); }
       vec3 tone(vec3 c){ c *= 1. / .6; c = mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777) * c; c = rrt(c); return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602) * c, 0., 1.); }
@@ -54,9 +54,9 @@ export class Picture {
         c = max(c + clamp(c - near, -.12, .12) * .45, 0.);
         if (ao > 0.) { float s = mix(1., texture2D(shade, uv0).r, ao); c *= mix(vec3(s), vec3(1.), clamp(dot(c, vec3(.3)) - .55, 0., .6)); }
         if (shine > 0.) { vec4 m = texture2D(mirror, uv0); c = mix(c * (1. - .35 * shine * step(.001, m.a)), m.rgb / max(m.a, .001), m.a * .8); }
-        if (beam > 0.) c += texture2D(rays, uv0).rgb * warm * 1.3;
+        if (beam > 0.) { vec3 b = vec3(0.); vec2 o = 1. / vec2(textureSize(rays, 0)); for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) b += texture2D(rays, uv0 + (vec2(x, y) - 1.5) * o * 1.5).rgb; c += b / 16. * warm * .6; }
         vec3 v = normalize(turn * vec3((uv0 * 2. - 1.) * lens, -1.)); float s = max(dot(v, sun), 0.);
-        c += warm * (pow(s, 6.) * .16 + pow(s, 40.) * .2) * (1. - exp(-min(d, 1500.) / 500.)) * step(d, clip.y * .95);
+        c += warm * (pow(s, 6.) * .08 + pow(s, 40.) * .16) * (1. - exp(-min(d, 1500.) / 500.)) * step(d, clip.y * .95);
         c += texture2D(glow, uv0).rgb * mix(.05, .11, night); c *= mix(vec3(1.16, 1.12, 1.06), vec3(1.75, 1.65, 1.5), night);
         c = tone(c); c = mix(c * 12.92, 1.055 * pow(max(c, vec3(.0031308)), vec3(1. / 2.4)) - .055, step(.0031308, c));
         c = mix(c, c * c * (3. - 2. * c), mix(.16, .05, night)); c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1.07);

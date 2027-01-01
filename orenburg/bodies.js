@@ -125,7 +125,7 @@ const soft = block;
 /** Plate cut to an outline, lying in the xy plane and looking to +z. */
 export const plate = (pts, depth, bevel = 0.003) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1]))), { depth, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, bevelEnabled: bevel > 0 });
 
-const FONT = { M: [[0, 0, 0, 1], [0, 1, 0.5, 0.3], [0.5, 0.3, 1, 1], [1, 1, 1, 0]], A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.2, 0.35, 0.8, 0.35]], Y: [[0, 1, 0.5, 0.5], [1, 1, 0.5, 0.5], [0.5, 0.5, 0.5, 0]], B: [[0, 0, 0, 1], [0, 1, 0.8, 0.95], [0.8, 0.95, 0.8, 0.55], [0, 0.52, 0.9, 0.5], [0.9, 0.5, 0.9, 0.05], [0, 0, 0.9, 0.03]], C: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0]], H: [[0, 0, 0, 1], [1, 0, 1, 1], [0, 0.5, 1, 0.5]], G: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 1, 0.5], [1, 0.5, 0.55, 0.5]], L: [[0, 1, 0, 0], [0, 0, 0.9, 0]], E: [[0, 0, 0, 1], [0, 1, 0.9, 1], [0, 0.5, 0.8, 0.5], [0, 0, 0.9, 0]], S: [[1, 1, 0, 1], [0, 1, 0, 0.5], [0, 0.5, 1, 0.5], [1, 0.5, 1, 0], [1, 0, 0, 0]], P: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0.5], [1, 0.5, 0, 0.5]], R: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0.5], [1, 0.5, 0, 0.5], [0.4, 0.5, 1, 0]], I: [[0.5, 0, 0.5, 1]], O: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]], D: [[0, 0, 0, 1], [0, 1, 0.8, 1], [0.8, 1, 1, 0.75], [1, 0.75, 1, 0.25], [1, 0.25, 0.8, 0], [0.8, 0, 0, 0]], V: [[0, 1, 0.5, 0], [0.5, 0, 1, 1]], 0: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]], 3: [[0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0], [0.2, 0.5, 1, 0.5]], 4: [[0, 1, 0, 0.4], [0, 0.4, 1, 0.4], [0.75, 1, 0.75, 0]], 5: [[1, 1, 0.1, 1], [0.1, 1, 0, 0.58], [0, 0.58, 0.65, 0.62], [0.65, 0.62, 1, 0.42], [1, 0.42, 1, 0.2], [1, 0.2, 0.65, 0], [0.65, 0, 0, 0.03]], 8: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0], [0, 0.5, 1, 0.5]], 6: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 1, 0.5], [1, 0.5, 0, 0.5]] };
+const FONT = { U: [[0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 1, 1]], M: [[0, 0, 0, 1], [0, 1, 0.5, 0.3], [0.5, 0.3, 1, 1], [1, 1, 1, 0]], A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.2, 0.35, 0.8, 0.35]], Y: [[0, 1, 0.5, 0.5], [1, 1, 0.5, 0.5], [0.5, 0.5, 0.5, 0]], B: [[0, 0, 0, 1], [0, 1, 0.8, 0.95], [0.8, 0.95, 0.8, 0.55], [0, 0.52, 0.9, 0.5], [0.9, 0.5, 0.9, 0.05], [0, 0, 0.9, 0.03]], C: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0]], H: [[0, 0, 0, 1], [1, 0, 1, 1], [0, 0.5, 1, 0.5]], G: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 1, 0.5], [1, 0.5, 0.55, 0.5]], L: [[0, 1, 0, 0], [0, 0, 0.9, 0]], E: [[0, 0, 0, 1], [0, 1, 0.9, 1], [0, 0.5, 0.8, 0.5], [0, 0, 0.9, 0]], S: [[1, 1, 0, 1], [0, 1, 0, 0.5], [0, 0.5, 1, 0.5], [1, 0.5, 1, 0], [1, 0, 0, 0]], P: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0.5], [1, 0.5, 0, 0.5]], R: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0.5], [1, 0.5, 0, 0.5], [0.4, 0.5, 1, 0]], I: [[0.5, 0, 0.5, 1]], O: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]], D: [[0, 0, 0, 1], [0, 1, 0.8, 1], [0.8, 1, 1, 0.75], [1, 0.75, 1, 0.25], [1, 0.25, 0.8, 0], [0.8, 0, 0, 0]], V: [[0, 1, 0.5, 0], [0.5, 0, 1, 1]], 0: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]], 3: [[0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0], [0.2, 0.5, 1, 0.5]], 4: [[0, 1, 0, 0.4], [0, 0.4, 1, 0.4], [0.75, 1, 0.75, 0]], 5: [[1, 1, 0.1, 1], [0.1, 1, 0, 0.58], [0, 0.58, 0.65, 0.62], [0.65, 0.62, 1, 0.42], [1, 0.42, 1, 0.2], [1, 0.2, 0.65, 0], [0.65, 0, 0, 0.03]], 8: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0], [0, 0.5, 1, 0.5]], 6: [[1, 1, 0, 1], [0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 1, 0.5], [1, 0.5, 0, 0.5]] };
 /** Raised letters in the xy plane, centred, looking to +z. */
 export function letters(text, h, k = 0.62, gap = 0.28, thick = 0.15) {
   const w = h * k, t = [], all = text.length * w + (text.length - 1) * h * gap; let x = -all / 2;
@@ -153,7 +153,7 @@ function outline(nf, nr) {
  * cab: { zf(t, x), zr(t, x), w0(z), w1(z), lean(t), base(x, z), roof(z), drop, nf, nr }
  */
 export class Car {
-  constructor(spec, level) { this.s = spec; this.level = level; this.fine = level > 1; this.b = { paint: [], glass: [], dark: [], chrome: [], head: [], tail: [] }; this.tol = this.fine ? 0.0012 : level ? 0.028 : 0.09; this.least = this.fine ? 0.01 : level ? 0.16 : 0.5; }
+  constructor(spec, level) { this.s = spec; this.level = level; this.fine = level > 1; this.b = { paint: [], glass: [], dark: [], chrome: [], head: [], tail: [] }; this.tol = this.fine ? 0.0012 : level ? 0.04 : 0.1; this.least = this.fine ? 0.01 : level ? 0.24 : 0.55; }
   /** Adds a skin or geometry; the mirrored twin comes along unless `one`. */
   put(kind, g, m, one = false, color) {
     if (!this.fine) { // far away: no trims, plain boxes, nothing tiny
@@ -166,7 +166,7 @@ export class Car {
   cut(skin, f) { return split(skin, f, this.tol, this.least); }
   /** Lower body: side and ends, and the bonnet–deck surface. */
   body(f) {
-    this.f = f; const N = this.fine ? 84 : this.level ? 17 : 9, rows = f.rows, out = outline(f.nf || 5, f.nr || 5), us = range(N + 1, 0, 0.5);
+    this.f = f; const N = this.fine ? f.n || 84 : this.level ? 13 : 8, rows = f.rows, out = outline(f.nf || 5, f.nr || 5), us = range(N + 1, 0, 0.5);
     const full = z => f.width(z, f.edge(z), 1), brim = this.brim = (x, z) => f.top(x, z, Math.min(1, Math.abs(x) / full(z)));
     const pt = (a, h) => { const [ox, oz] = out(a); let x = ox * 0.9, z = oz * this.s.L / 2, y = 0; for (let i = 0; i < 5; i++) { y = mix(f.low(z), brim(x, z), h); z = oz < 0 ? -oz * f.nose(x, y) : oz * f.tail(x, y); x = ox * f.width(z, y, h); } return [x, y, z]; };
     this.pt = pt; this.ao = test => { let lo = 0, hi = 0.5; for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; test(pt(m, 0.6)) ? hi = m : lo = m; } return lo; };
@@ -178,12 +178,12 @@ export class Car {
   }
   /** Glasshouse walls and roof. */
   cabin(c) {
-    const N = this.fine ? 58 : this.level ? 12 : 8, out = outline(c.nf || 4.5, c.nr || 4.5), us = range(N + 1, 0, 0.5), mid = (c.zf(0, 0) + c.zr(0, 0)) / 2;
+    const N = this.fine ? c.n || 50 : this.level ? 9 : 7, out = outline(c.nf || 4.5, c.nr || 4.5), us = range(N + 1, 0, 0.5), mid = (c.zf(0, 0) + c.zr(0, 0)) / 2;
     const edge = (a, t) => { const [ox, oz] = out(a), z = mix(mid, oz < 0 ? c.zf(t, ox) : c.zr(t, ox), Math.abs(oz)); return [ox, z]; };
     const pt = (a, t) => { const [ox, z] = edge(a, t), [, z0] = edge(a, 0), [, z1] = edge(a, 1), x0 = ox * c.w0(z0), x1 = ox * c.w1(z1), y0 = c.base(x0, z0), y1 = c.roof(z1) - c.drop * Math.abs(ox) ** (c.dp || 3); return [mix(x0, x1, c.lean(t)), mix(y0, y1, t), z]; };
     this.ct = pt; this.cz = (z, t) => { let lo = 0, hi = 0.5; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; pt(m, t)[2] > z ? hi = m : lo = m; } return pt(lo, t); };
     const ts = this.fine ? [0, 0.04, ...range(10, 0.1, 0.9), 0.94, 0.97, 1] : this.level ? [0, 0.08, 0.92, 1] : [0, 1];
-    const wall = ts.map(t => us.map(a => pt(a, t))), rim = us.map(a => pt(a, 1)), K = this.fine ? 11 : this.level ? 3 : 2;
+    const wall = ts.map(t => us.map(a => pt(a, t))), rim = us.map(a => pt(a, 1)), K = this.fine ? 9 : this.level ? 3 : 2;
     // Round the edge between wall and roof by letting the roof start steep.
     const roof = range(K).map(q => { const k = 1 - q ** 1.35; return rim.map((p, i) => { const ox = out(us[i])[0]; return [p[0] * k, c.roof(p[2]) - c.drop * (Math.abs(ox) * k) ** (c.dp || 3), p[2]]; }); });
     return { wall: centred(sheet(wall, c.angle || 42)), roof: centred(sheet(roof, c.angle || 42)), foot: shape([[0, pt(0, 0)[2]], ...us.filter((_, i) => i % 3 === 0).map(a => pt(a, 0)).map(p => [p[0], p[2]]), [0, pt(0.5, 0)[2]], [-0.6, pt(0.5, 0)[2]], [-0.6, pt(0, 0)[2]]], 0) };
@@ -246,11 +246,11 @@ export function interior(C, { floor, belt, dash, seats, back, rows = 1, w, colou
 
 /** Tyre, rim, disc and caliper. look: { r, rim, w, et, spokes(add, R), bolt, caliper } → { turn: {kind: […]}, fixed: {…} } */
 export function wheel(look, level) {
-  const C = new Car({}, level), { r, w } = look, R = look.rim, n = [8, 13, 42][level], h = w / 2, lathe = (p, k = n) => new THREE.LatheGeometry(p.map(([a, b]) => new THREE.Vector2(a, b)), k).rotateZ(-Math.PI / 2), turn = {}, fixed = {};
+  const C = new Car({}, level), { r, w } = look, R = look.rim, n = [8, 12, 38][level], h = w / 2, lathe = (p, k = n) => new THREE.LatheGeometry(p.map(([a, b]) => new THREE.Vector2(a, b)), k).rotateZ(-Math.PI / 2), turn = {}, fixed = {};
   const add = (kind, g, m, color, to = turn) => { const s = Array.isArray(g) ? toGeometry(g) : g; if (!level || level === 1) { if (kind === 'rubber' || kind === 'gloss' || kind === 'trim' || kind === 'carbon' || kind === 'matt') kind = 'dark'; color = undefined; } (to[kind] ||= []).push([s, m, color]); };
   // Sidewall with a rim protector, shoulder and three grooves.
   const s = r - R, half = [[R - 0.012, h * 0.8], [R + 0.004, h * 0.9], [R + 0.01, h * 0.99], [R + s * 0.2, h * 1.03], [R + s * 0.5, h * 1.06], [R + s * 0.74, h * 1.03], [r - 0.018, h * 0.96], [r - 0.005, h * 0.87], [r, h * 0.76], ...(level > 1 ? [[r, h * 0.56], [r - 0.007, h * 0.55], [r - 0.007, h * 0.47], [r, h * 0.46], [r, h * 0.08]] : [])];
-  const prof = level > 1 ? half : level ? [half[1], half[5], half[8]] : [half[1], half[8]]; add('rubber', lathe([...prof.map(([a, b]) => [a, -b]), ...prof.slice().reverse()]));
+  const prof = level > 1 ? half : level ? [half[1], half[5], half[8]] : [half[1], half[8]]; add('rubber', lathe([...(level > 1 ? [1, 5, 8, 9, 10, 11, 12, 13].map(i => half[i]) : prof).map(([a, b]) => [a, -b]), ...prof.slice().reverse()]));
   const kind = look.kind || 'chrome'; if (!level) { add('dark', new THREE.CircleGeometry(R, n).rotateY(Math.PI / 2), move(h * 0.6)); }
   // Barrel and lip.
   if (level === 1) add('dark', new THREE.CircleGeometry(R, n).rotateY(Math.PI / 2), move(h * 0.3)); else if (level) { add(look.barrel || 'dark', lathe([[R - 0.03, -h * 0.9], [R - 0.045, -h * 0.2], [R - 0.03, h * 0.5], [R - 0.018, h * 0.84]])); add(look.lip || kind, lathe(level > 1 ? [[R + 0.01, h * 0.86], [R + 0.005, h * 0.935], [R - 0.008, h * 0.93], [R - 0.016, h * 0.86], [R - 0.024, h * 0.7]] : [[R + 0.005, h * 0.92], [R - 0.03, h * 0.7]])); add('dark', lathe([[0.02, -h * 0.3], [R - 0.02, -h * 0.3]], n)); }
@@ -261,9 +261,9 @@ export function wheel(look, level) {
   look.spokes({ add, spoke, lathe, R, h, level, n, kind });
   if (level > 1) { const cap = look.cap || 0.034; add(kind, lathe([[cap + 0.006, h * 0.5], [cap, h * 0.65 + (look.face || 0)], [0.001, h * 0.67 + (look.face || 0)]], 24)); }
   if (level > 1) {
-    for (let i = 0; i < 5; i++) { const a = i * 1.2566 + 0.3; add('chrome', new THREE.CylinderGeometry(0.009, 0.009, 0.02, 8).rotateZ(Math.PI / 2), move(h * 0.52 + (look.boltx || 0), Math.cos(a) * 0.057, Math.sin(a) * 0.057)); }
-    const D = look.disc || R * 0.78, x = -h * 0.12; add('chrome', lathe([[D * 0.5, x - 0.016], [D, x - 0.016], [D, x + 0.016], [D * 0.52, x + 0.016], [D * 0.5, x + 0.03], [0.05, x + 0.03]], 48), undefined, undefined, fixed);
-    for (let i = 0; i < 36; i++) { const a = i * 0.17453, q = D * (0.62 + 0.13 * (i % 3)); add('dark', new THREE.CircleGeometry(0.006, 6).rotateY(Math.PI / 2), move(x + 0.0168, Math.cos(a) * q, Math.sin(a) * q)); }
+    if (!look.closed) for (let i = 0; i < 5; i++) { const a = i * 1.2566 + 0.3; add('chrome', new THREE.CylinderGeometry(0.009, 0.009, 0.02, 8).rotateZ(Math.PI / 2), move(h * 0.52 + (look.boltx || 0), Math.cos(a) * 0.057, Math.sin(a) * 0.057)); }
+    const D = look.disc || R * 0.78, x = -h * 0.12; add(look.rotor || 'satin', lathe([[D * 0.5, x - 0.016], [D, x - 0.016], [D, x + 0.016], [D * 0.52, x + 0.016], [D * 0.5, x + 0.03], [0.05, x + 0.03]], 48), undefined, undefined, fixed);
+    if (!look.closed) for (let i = 0; i < 36; i++) { const a = i * 0.17453, q = D * (0.62 + 0.13 * (i % 3)); add('dark', new THREE.CircleGeometry(0.006, 6).rotateY(Math.PI / 2), move(x + 0.0168, Math.cos(a) * q, Math.sin(a) * q)); }
     if (look.caliper) { const arc = range(9, -0.5, 0.5).map(a => a + (look.at ?? 0.1)); add('trim', sweep(arc.map(a => [x, Math.sin(a) * D * 0.86, Math.cos(a) * D * 0.86]), rect(0.1, D * 0.3, 0.012), i => [0, Math.sin(arc[i]), Math.cos(arc[i])]), undefined, look.caliper, fixed); }
   }
   return { turn, fixed };

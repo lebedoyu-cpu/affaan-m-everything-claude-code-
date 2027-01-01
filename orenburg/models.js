@@ -178,7 +178,7 @@ export function makeVehicle(type, color, plate) {
   const geo = parts(type), group = new THREE.Group(), body = new THREE.Group(), paint = paintMat(color, !!OWN[type]), s = VEHICLES[type], wheels = [];
   const lights = { head: carMats.head.clone(), tail: carMats.tail.clone() }, upper = carMats.paint2.clone();
   // Two-tone cars: a dark lower body takes a champagne upper half, any other colour a black one.
-  const tone = c => { const p = new THREE.Color(c); upper.color.set(p.r + p.g + p.b < 0.12 ? '#b3a996' : '#0b0c0e'); }, shade = c => s.black && c === '#1b1e22' ? s.black : c; tone(color); paint.color.set(shade(color));
+  const tone = c => { const p = new THREE.Color(c); upper.color.set(p.r + p.g + p.b < 0.12 ? '#a8916f' : '#0b0c0e'); }, shade = c => s.black && c === '#1b1e22' ? s.black : c; tone(color); paint.color.set(shade(color)); if (s.black) Object.assign(paint, { metalness: 0.1, roughness: 0.16, clearcoatRoughness: 0.015, envMapIntensity: 1.1 });
   for (const k of ['paint', 'paint2', 'glass', 'tint', 'dark', 'matt', 'gloss', 'carbon', 'satin', 'inner', 'trim', 'seam', 'mirror', 'chrome', 'head', 'tail', 'lens', 'lensr']) {
     if (!geo[k]) continue;
     const m = new THREE.Mesh(geo[k], k === 'paint' ? paint : k === 'paint2' ? upper : lights[k] || carMats[k]);

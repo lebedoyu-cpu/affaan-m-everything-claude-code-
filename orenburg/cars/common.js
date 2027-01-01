@@ -1,6 +1,6 @@
 // Parts that every detailed car shares.
 import * as THREE from 'three';
-import { band, block, inset, mix, move, range, rect, sheet, side, smooth, split, sweep } from '../bodies.js';
+import { band, block, fromGeometry, inset, mirror, mix, move, range, rect, sheet, side, smooth, split, sweep } from '../bodies.js';
 
 /** Wheel well, seen past the tyre. */
 export function arch(C, part, z, R, inner = 0.42) {
@@ -10,11 +10,11 @@ export function arch(C, part, z, R, inner = 0.42) {
 }
 export function under(C, y, w) { const [a, b] = C.s.ax, R = C.s.r + 0.08, L = C.s.L / 2; C.put('dark', new THREE.BoxGeometry(w * 2, 0.06, b - a - R * 2), move(0, y + 0.03, (a + b) / 2), true); C.put('dark', new THREE.BoxGeometry(w * 1.3, 0.06, L - 0.5 + a - R), move(0, y + 0.06, (-L + 0.5 + a - R) / 2), true); C.put('dark', new THREE.BoxGeometry(w * 1.3, 0.06, L - 0.35 - b - R), move(0, y + 0.1, (L - 0.35 + b + R) / 2), true); C.put('dark', new THREE.BoxGeometry(0.84, 0.25, L * 1.6), move(0, y + 0.16, 0), true); }
 /** Door mirror on a stalk. */
-export function doorMirror(C, x, y, z, { w = 0.118, h = 0.068, paint = 'paint', cap } = {}) {
+export function doorMirror(C, x, y, z, { w = 0.118, h = 0.068, paint = 'paint', cap, low } = {}) {
   if (!C.fine) { C.put(paint, block(w * 2, h * 2, 0.12, 0.01), move(x + 0.09, y + 0.055, z)); return; }
   const fine = C.fine, n = fine ? 9 : 4, sec = (k, w, h) => range((fine ? 17 : 7)).map(t => { const a = t * 6.2832, c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** 0.55 * w * k, Math.sign(s) * Math.abs(s) ** 0.6 * h * k]; });
   const rows = range(n).map(t => { const k = Math.sqrt(Math.max(0, 1 - (1 - t) ** 2.6)); return sec(k, w, h).map(([a, b]) => [x + 0.09 + a, y + 0.055 + b + a * 0.08, z - 0.085 + t * 0.125]); });
-  C.put(paint, sheet(rows, 50, true)); if (cap && fine) C.put(cap, sweep([[x - 0.02, y + 0.03, z - 0.075], [x + 0.09, y + 0.035, z - 0.09], [x + 0.19, y + 0.045, z - 0.06]], rect(0.012, 0.012))); C.put(fine ? 'mirror' : 'chrome', sheet([rows.at(-1).map(p => [p[0], p[1], p[2] - 0.006]), rows.at(-1).map(() => [x + 0.09, y + 0.055, z + 0.034])], 50, true));
+  { const q = sheet(rows, 50, true), m = y + 0.055 - h * 0.25; if (low) { const t = split(q, v => m - v[1] + (v[0] - x - 0.09) * 0.1); C.put(paint, t.inn); C.put(low, t.out); } else C.put(paint, q); } if (cap && fine) C.put(cap, sweep([[x - 0.02, y + 0.03, z - 0.075], [x + 0.09, y + 0.035, z - 0.09], [x + 0.19, y + 0.045, z - 0.06]], rect(0.012, 0.012))); C.put(fine ? 'mirror' : 'chrome', sheet([rows.at(-1).map(p => [p[0], p[1], p[2] - 0.006]), rows.at(-1).map(() => [x + 0.09, y + 0.055, z + 0.034])], 50, true));
   if (fine) for (const [a, b] of [[0.0, 0.005], [0.05, 0.03]]) C.put('gloss', sweep([[x - 0.12, y - 0.045 + b * 0.4, z + 0.02 - a], [x - 0.02, y - 0.02 + b * 0.3, z - a * 0.7], [x + 0.07, y + 0.0 + b * 0.3, z - 0.02 - a * 0.5]], rect(0.03, 0.016, 0.005)));
 }
 export function bmw(C, view, y, R) { const put = (k, g, c, l) => C.stick(k, g, view, 0, y, l, { one: true, color: c }); put('trim', new THREE.CylinderGeometry(R, R, 0.006, 32).rotateX(Math.PI / 2), '#0b0b0c', 0.002); put('chrome', new THREE.TorusGeometry(R, 0.0022, 6, 36), undefined, 0.005); put('chrome', new THREE.TorusGeometry(R * 0.6, 0.0016, 6, 30), undefined, 0.006); for (let i = 0; i < 4; i++) put('trim', new THREE.CircleGeometry(R * 0.6, 10, i * Math.PI / 2, Math.PI / 2), i % 2 ? '#1f6fc4' : '#f2f2f2', 0.0062); }
@@ -28,8 +28,10 @@ export function glasshouse(C, o) {
     C.put(o.trim || 'gloss', band(p.edge, [[-0.004, -0.006], [-0.002, 0.004], [0.006, 0.006], [o.wide || 0.012, 0.003], [o.wide || 0.012, 0]])); C.put('seam', band(p.edge, [[-0.016, 0.0008], [-0.003, 0.0008]]));
     const post = v => Math.max(Math.min(...o.posts.map(([z, w, k = 0.08]) => Math.abs(v[2] - z - (v[1] - o.belt) * k) - w)), f(v)), q = split(p.inn, post, 0.002, 0.014); C.put(o.post || 'gloss', inset(q.inn, 0.001)); C.put(pane, inset(q.out, 0.006));
   }
-  C.put(paint, wall); C.put(o.roof || paint, o.lid); if (C.fine) for (const t of [wall, o.lid]) C.put('inner', inset(t, 0.03, true), undefined, false, o.lining || '#2b2b2c');
+  C.put(paint, wall); C.put(o.roof || paint, o.lid); if (C.fine) for (const t of [o.tint ? wall.filter(t => t[0][2] < 0.3) : wall, o.lid]) C.put('inner', inset(t, 0.03, true), undefined, false, o.lining || '#2b2b2c');
 }
+/** Lettering on both flanks that reads the right way on each. */
+export function sideText(C, kind, skin, z, y, lift, opt = {}) { C.stick(kind, skin, 'side', z, y, lift, { ...opt, one: true }); const put = C.put; C.put = (k, g, m, one, c) => { const e = m.elements, q = g.map(t => t.map(v => { const f = (x, y, z, w) => [0, 1, 2].map(i => e[i] * x + e[4 + i] * y + e[8 + i] * z + e[12 + i] * w); return [...f(v[0], v[1], v[2], 1), ...f(v[3], v[4], v[5], 0)]; })); put.call(C, k, mirror(q), undefined, true, c); }; C.stick(kind, mirror(skin), 'side', z, y, lift, opt); C.put = put; }
 /** Doors, flaps and lids as closed outlines: cuts the skin and draws the gap. */
 export function panels(C, skin, list, kind = 'paint', w) { if (C.fine) for (const f of list) { const p = C.cut(skin, f); C.gap(p.edge, w); C.put(kind, p.inn); skin = p.out; } return skin; }
 /** Pull handles. */
