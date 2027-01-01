@@ -149,7 +149,7 @@ export function makeMaterials() {
     deck: solid('#58595c', { ground: 'road', snow: 0.1, rough: 0.08, scale: 0.5, body: asphalt + slush }, { side: THREE.DoubleSide }),
     deckMark: solid('#dcdcd4', { snow: 0.3 }, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     wall: solid('#a9a59c', { snow: 0, rough: 0.2 }, { side: THREE.DoubleSide }),
-    building: patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { info: true, rough: 0.05, ground: 'plaster', body: 'if (vI.z > -.5) diffuseColor.rgb *= texture2D(uMap, vI.xy / 2.).rgb / max(lay(uMap, gp, gk), vec3(.05));' + WINDOWS }),
+    building: patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { info: true, rough: 0.05, ground: 'plaster', body: 'if (vI.z > -.5) diffuseColor.rgb *= texture2D(uMap, vI.xy / 2.).rgb / max(lay(uMap, gp, gk), vec3(.05));' + WINDOWS }),
     crown: patch(new THREE.MeshLambertMaterial({ alphaTest: 0.35, side: THREE.DoubleSide }), { snow: 0, rough: 0.35, scale: 0.08, card: true }),
     seasons: { summer: treeTexture(false), winter: treeTexture(true) },
     bank: solid('#cfd6de', { ground: 'snow', snow: 1, rough: 0.1, scale: 1.2 }),
@@ -299,10 +299,10 @@ function signTexture(words) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 2048;
   const g = c.getContext('2d'), tone = [['#1f3b34', '#f2e6c8'], ['#5b1f22', '#f6ead0'], ['#f1ead9', '#33302c'], ['#22324a', '#f0f0ea'], ['#2c2926', '#e9c77c'], ['#e9e4d6', '#7a2a24']];
   words.forEach((w, i) => {
-    const x = (i % 2) * 512, y = Math.floor(i / 2) * 128, [a, b] = tone[i % tone.length];
-    g.fillStyle = a; g.fillRect(x, y, 512, 128); g.strokeStyle = b; g.globalAlpha = 0.5; g.lineWidth = 3; g.strokeRect(x + 9, y + 9, 494, 110); g.globalAlpha = 1;
+    const x = (i % 2) * 512, y = Math.floor(i / 2) * 128, big = w === 'ЛЕНТА', [a, b] = big ? ['#1f4f9c', '#ffd21a'] : tone[i % tone.length];
+    g.fillStyle = a; g.fillRect(x, y, 512, 128); g.strokeStyle = b; g.globalAlpha = big ? 0 : 0.5; g.lineWidth = 3; g.strokeRect(x + 9, y + 9, 494, 110); g.globalAlpha = 1;
     g.fillStyle = b; g.textAlign = 'center'; g.textBaseline = 'middle';
-    let s = 66; do g.font = `600 ${s}px "Unbounded", sans-serif`; while (g.measureText(w).width > 450 && (s -= 3) > 20);
+    let s = big ? 104 : 66; do g.font = `600 ${s}px "Unbounded", sans-serif`; while (g.measureText(w).width > 450 && (s -= 3) > 20);
     g.fillText(w, x + 256, y + 67);
   });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;

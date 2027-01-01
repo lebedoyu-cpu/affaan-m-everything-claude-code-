@@ -627,7 +627,7 @@ function moveCamera(dt) {
   G.camYaw = G.camYaw === undefined ? p.yaw : G.camYaw + turn(G.camYaw, p.yaw - p.slip * 0.5) * Math.min(1, dt * 4.2);
   const s = (G.shake = (G.shake || 0) * Math.exp(-dt * 6)) * Math.sin(clock * 60);
   if (G.cam === 1 && !fly) { // bonnet
-    const a = p.yaw + L.yaw, y = p.y + G.car.spec.cabin[4] + 0.42, f = G.car.spec.cabin[0] + 0.1;
+    const a = p.yaw + L.yaw, c = G.car.spec.cabin || { top: 1.95, zf0: -0.98 }, y = p.y + c.top - 0.12, f = c.zf0 - 0.15;
     camera.position.set(p.x + Math.sin(p.yaw) * f, y + s * 0.3, p.z + Math.cos(p.yaw) * f);
     camera.lookAt(camera.position.x - Math.sin(a) * 20, y - 1.2 + p.pitch * 20 + L.pitch * 10, camera.position.z - Math.cos(a) * 20); return;
   }

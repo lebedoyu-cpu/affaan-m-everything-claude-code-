@@ -250,7 +250,7 @@ export class City {
       if (!b || b.hero || b.hidden) continue;
       b.hero = spec; b.cell = Math.floor(spec.at[0] / 100) + ',' + Math.floor(spec.at[1] / 100);
       if (!spec.height) spec.height = { merchant: [4.6, 8.3, 12], classic: [5.5, 9.6, 14], brick: [4.7, 8.4, 12.2], stalin: [5, 8.2, 11.6, 15.2], wooden: [3.5, 6.4] }[spec.style]?.[spec.floors - 1] ?? spec.floors * 2.95 + 0.9;
-      b.h = spec.height; b.wall = spec.wall;
+      b.h = spec.height; b.wall = spec.wall; if (spec.style === 'hall') b.style = 0;
       (this.heroes.get(b.cell) || this.heroes.set(b.cell, []).get(b.cell)).push(b);
     }
   }

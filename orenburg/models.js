@@ -2,6 +2,7 @@
 // Vehicles point along −z; y = 0 is the road.
 import * as THREE from 'three';
 import { carShell, carWheel } from './cars.js';
+import { offroadShell, offroadWheel } from './offroad.js';
 
 const M = new THREE.Matrix4();
 
@@ -78,6 +79,7 @@ const SPEC = {
     line: [[-2.3, 0.98], [-1.8, 1.08], [-1.0, 1.15], [0.4, 1.17], [2.3, 1.2]],
     cabin: { zf0: -1.18, zf1: -0.5, zr0: 2.24, zr1: 1.94, w0: 0.9, w1: 0.73, top: 1.8 }, posts: [0.38, 0.74],
     lamps: [0.58, 0.86, 0.64, 0.86], rear: [0.72, 0.9, 0.6, 0.97], grille: [0.44, 0.84], doors: [-0.84, 0.24, 1.16], handles: [0.02, 0.95] },
+  g63: { name: 'G63 2026', top: 67, power: 11, L: 4.87, W: 1.98, r: 0.41, ax: [-1.5, 1.39], square: true },
   sport: { name: 'Спорткар', top: 70, power: 12, L: 4.4, W: 1.9, r: 0.34, ax: [-1.32, 1.3], low: 0.14,
     line: [[-2.15, 0.56], [-1.3, 0.78], [-0.7, 0.82], [0.5, 0.84], [1.3, 0.93], [2.15, 0.88]],
     cabin: { zf0: -1.1, zf1: -0.05, zr0: 1.85, zr1: 0.65, w0: 0.8, w1: 0.54, top: 1.22 }, posts: [0.66],
@@ -87,7 +89,7 @@ const SPEC = {
     cabin: { zf0: -2.32, zf1: -1.35, zr0: 2.72, zr1: 2.66, w0: 0.97, w1: 0.86, top: 2.36 }, posts: [0.2, 0.47, 0.74],
     lamps: [0.6, 0.9, 0.56, 0.84], rear: [0.84, 0.95, 0.5, 0.95], grille: [0.42, 0.66], doors: [-1.2, -0.1, 1.0], handles: [-0.3] },
 };
-export const VEHICLES = { sedan: SPEC.sedan, hatch: SPEC.hatch, suv: SPEC.suv, sport: SPEC.sport, van: SPEC.van, heli: { name: 'Вертолёт', top: 75, power: 9, L: 8, W: 2.2, r: 0.3, fly: true } };
+export const VEHICLES = { sedan: SPEC.sedan, hatch: SPEC.hatch, suv: SPEC.suv, g63: SPEC.g63, sport: SPEC.sport, van: SPEC.van, heli: { name: 'Вертолёт', top: 75, power: 9, L: 8, W: 2.2, r: 0.3, fly: true } };
 
 function heliParts() {
   const b = { paint: [], glass: [], dark: [], chrome: [], head: [], tail: [] };
@@ -109,9 +111,9 @@ const cache = {};
 function parts(type, level = 2) {
   const key = type + level;
   if (!cache[key]) {
-    const shell = type === 'heli' ? { parts: heliParts() } : carShell(SPEC[type], level), b = shell.parts, geo = { plates: shell.plates };
+    const shell = type === 'heli' ? { parts: heliParts() } : (SPEC[type].square ? offroadShell : carShell)(SPEC[type], level), b = shell.parts, geo = { plates: shell.plates };
     for (const k in b) if (b[k].length) geo[k] = merge(b[k]);
-    if (SPEC[type]) { const w = carWheel(SPEC[type].r, level); geo.wheel = { dark: merge(w.dark), chrome: merge(w.chrome) }; }
+    if (SPEC[type]) { const w = (SPEC[type].square ? offroadWheel : carWheel)(SPEC[type].r, level); geo.wheel = { dark: merge(w.dark), chrome: merge(w.chrome) }; }
     cache[key] = geo;
   }
   return cache[key];

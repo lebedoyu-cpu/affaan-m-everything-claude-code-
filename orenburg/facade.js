@@ -5,7 +5,7 @@ import * as THREE from 'three';
 const col = c => new THREE.Color(c);
 const WHITE = col('#ece7da'), DARK = col('#3b3632'), FRAME = [col('#e9e7e1'), col('#e4e2dc'), col('#6a4a35'), col('#54402f')];
 const DOORS = ['#5a3826', '#43302a', '#2f4038', '#6b4a2e'].map(col), TIN = col('#8e959a');
-export const SIGNS = ['КНИГИ', 'АПТЕКА', 'КАФЕ', 'ЦВЕТЫ', 'ПРОДУКТЫ', 'ПЕКАРНЯ', 'ОБУВЬ', 'СУВЕНИРЫ', 'КОФЕЙНЯ', 'ОПТИКА', 'ОДЕЖДА', 'ПОДАРКИ', 'СТОЛОВАЯ', 'ЧАСЫ', 'ПУХОВЫЕ ПЛАТКИ', 'МУЗЕЙ', 'РЫНОК', 'РЕСТОРАН', 'МЯСО', 'ПИЦЦА'];
+export const SIGNS = ['КНИГИ', 'АПТЕКА', 'КАФЕ', 'ЦВЕТЫ', 'ПРОДУКТЫ', 'ПЕКАРНЯ', 'ОБУВЬ', 'СУВЕНИРЫ', 'КОФЕЙНЯ', 'ОПТИКА', 'ОДЕЖДА', 'ПОДАРКИ', 'СТОЛОВАЯ', 'ЧАСЫ', 'ПУХОВЫЕ ПЛАТКИ', 'МУЗЕЙ', 'РЫНОК', 'РЕСТОРАН', 'МЯСО', 'ПИЦЦА', 'ЛЕНТА', 'СКЛАД'];
 const ROWS = 16;
 const KINDS = ['plaster', 'brick', 'trim', 'stone', 'wood', 'boards', 'metal', 'glass', 'curtain', 'sign'];
 
@@ -18,6 +18,7 @@ const STYLE = {
   khrushchev: { bay: 3.0, w: 1.6, h: 1.45, sill: 0.85, first: 3.0, storey: 2.85, plinth: 0.6, balcony: 0.34, bare: true, plain: true },
   panel:      { bay: 3.2, w: 1.7, h: 1.45, sill: 0.85, first: 3.0, storey: 2.8, plinth: 0.6, balcony: 0.4, plain: true, seams: true },
   modern:     { bay: 3.0, w: 2.2, h: 2.1, sill: 0.5, first: 4.0, storey: 3.4, plinth: 0.4, plain: true },
+  hall:       { clad: true, plinth: 0.5 },
   pavilion:   { glassy: true, plinth: 0.25 },
   wooden:     { bay: 2.1, w: 0.85, h: 1.4, sill: 0.8, first: 3.2, storey: 2.9, plinth: 0.5, hood: 0.3, carved: true, boards: true },
 };
@@ -280,12 +281,25 @@ export function buildFacade(d, b, spec, seed, near, street) {
   const fronts = walls.map(w => { const c = w.at(w.l / 2, 0, 0.1), q = street(c[0], c[2]), dx = q[0] - c[0], dz = q[1] - c[2], l = Math.hypot(dx, dz) || 1; return { dot: (dx * w.nx + dz * w.nz) / l, l }; });
   const main = walls.reduce((m, w, i) => fronts[i].dot > 0.5 && w.l - fronts[i].l * 0.4 > (m < 0 ? 2 : walls[m].l - fronts[m].l * 0.4) ? i : m, -1);
   if (s.glassy) return pavilion(d, walls, spec, rnd, fronts);
-  const second = spec.accent && col(spec.accent);
+  if (s.clad) return hall(d, walls, h, spec, rnd);
+  const second = spec.accent && col(spec.accent), third = spec.detail && col(spec.detail), low = Math.round(floors * 0.33), scheme = spec.scheme;
+  /** Colour of one bay: schemes follow pictures of the real estates. */
+  const tone = (f, i, count, wi) => {
+    if (!second) return base;
+    if (scheme === 'low') return f < low || f >= floors - 1 && i % 8 < 3 || f < low + 2 && i % 8 > 5 ? second : base;
+    if (scheme === 'zones') { const z = Math.floor(i / 5) + wi; return z % 3 === 1 && f < floors - (z % 2 ? 0 : 3) || f < 2 && z % 3 === 2 || i % 5 === 4 && f > 1 ? second : base; }
+    if (scheme === 'strips') return f < 2 || i % 6 === 2 || i % 6 === 3 ? second : base;
+    return (floors > 4 ? f > 0 && (i % 4 === 1 || f >= floors - 2) : !f) ? second : base;
+  };
   let signed = false;
   walls.forEach((w, wi) => {
     const mid = w.at(w.l / 2, 0, 0.7), covered = near(mid[0], mid[2]), front = fronts[wi].dot > 0.25 && w.l > 2.2;
     if (covered || w.l < 1.5) { w.flat(skin, 0, w.l, 0, h, 0, wallC); }
-    else {
+    else if (scheme === 'low' && floors > 8 && w.l < 19 && w.l > 9) { // blind end wall with a tall painted frame
+      const y = first + storey * (low - 1);
+      w.flat(skin, 0, w.l, 0, y, 0, second); w.flat(skin, 0, w.l, y, h, 0, base);
+      for (const [q, t] of [[0.24, 0.7], [0.38, 0.4]]) { const a = w.l * q, e = w.l - a, lo = h * (q * 0.9 - 0.1), hi = h * (1.07 - q * 0.45); w.box(d.plaster, a, a + t, lo, hi, 0, 0.05, second); w.box(d.plaster, e - t, e, lo, hi, 0, 0.05, second); w.box(d.plaster, a, e, lo, lo + t, 0, 0.05, second); w.box(d.plaster, a, e, hi - t, hi, 0, 0.05, second); }
+    } else {
       const pier = s.piers && front && w.l > 7 ? 0.55 : 0.15, count = Math.max(1, Math.round((w.l - pier * 2) / s.bay)), bay = (w.l - pier * 2) / count;
       const arched = spec.arched, shops = spec.shops && front, doorBay = wi === main ? count >> 1 : -1;
       w.flat(skin, 0, pier, 0, h, 0, wallC); w.flat(skin, w.l - pier, w.l, 0, h, 0, wallC);
@@ -296,11 +310,12 @@ export function buildFacade(d, b, spec, seed, near, street) {
         for (let i = 0; i < count; i++) {
           const c0 = pier + bay * i, c1 = c0 + bay, c = (c0 + c1) / 2, cell = [c0, c1, f0, f1], sd = Math.floor(rnd() * 1000) / 1000;
           // Two-colour towers: vertical strips of the second colour and a belt under the top floors.
-          const wallC = second && (floors > 4 ? f > 0 && (i % 4 === 1 || f >= floors - 2) : !f) ? second : base;
+          const wallC = tone(f, i, count, wi);
           if (bay < 1.3) { w.flat(skin, c0, c1, f0, f1, 0, wallC); continue; }
           if (f > 5) { // high above the street: flat windows are enough
             const hw = Math.min(s.w / 2, bay / 2 - 0.3), y0 = f0 + s.sill * 0.9, y1 = Math.min(y0 + s.h, f1 - 0.3), glazed = s.balcony || s === STYLE.modern ? i % 3 === 0 : false, a = glazed ? c0 + 0.12 : c - hw, e = glazed ? c1 - 0.12 : c + hw, q = glazed ? f0 + 1.05 : y0, k = glazed ? 2 : 0;
             w.flat(skin, c0, c1, f0, f1, 0, wallC);
+            if (third && !glazed && i % 3 === 1) w.flat(d.plaster, e + 0.06, Math.min(e + 0.5, c1), q - 0.1, y1 + 0.1, 0.02, third);
             if (glazed) w.box(skin, a, e, f0 + 0.05, q, 0, 0.5, second && !(i % 2) ? second : wallC), w.box(d.stone, a - 0.05, e + 0.05, f0 - 0.06, f0 + 0.06, 0, 0.56, WHITE);
             const o = glazed ? 0.47 : 0.03, t = glazed ? f1 - 0.12 : y1;
             w.flat(d.glass, a, e, q, t, o, WHITE, [[0, 0, sd, k], [1, 0, sd, k], [1, 1, sd, k], [0, 1, sd, k]]);
@@ -376,6 +391,38 @@ export function buildFacade(d, b, spec, seed, near, street) {
     if (s.cornice) { const o = s.cornice; w.moulding(T, [[0, h - 0.6], [0.07, h - 0.55], [0.07, h - 0.36], [o * 0.35, h - 0.33], [o * 0.45, h - 0.2], [o * 0.9, h - 0.16], [o, h - 0.02], [0, h]], trim); }
   });
   roof(d, walls, h, spec, rnd, wallC, skin);
+  if (floors > 8) for (const w of walls) if (w.l > 24 && w.nx + w.nz * 0.3 > 0) for (let n = Math.round(w.l / 24), i = 0; i < n; i++) { // lift rooms, one per entrance
+    const c = w.l * (i + 0.5) / n, q = w.at(c + 3, 0, -4), r = w.at(c - 3, 0, -4), e = w.at(c - 3, 0, -9), g = w.at(c + 3, 0, -9), t = second || base;
+    for (const [a, b2] of [[r, q], [q, g], [g, e], [e, r]]) new Wall(a[0], a[2], b2[0], b2[2]).flat(skin, 0, Math.hypot(a[0] - b2[0], a[2] - b2[2]), h, h + 3.2, 0, t);
+    cap(d.stone, [r, q, g, e].map(p => [p[0], p[2]]), h + 3.2, TIN);
+  }
+}
+
+/** Shop hall or warehouse of ribbed metal panels: `face` is the direction of the entrance. */
+function hall(d, walls, h, spec, rnd) {
+  const A = col(spec.wall), B = spec.accent ? col(spec.accent) : A, shop = !!spec.sign, rib = A.clone().multiplyScalar(0.86), ribB = B.clone().multiplyScalar(0.86), [fx, fz] = spec.face || [0, 1];
+  const main = walls.reduce((m, w) => w.nx * fx + w.nz * fz > m.nx * fx + m.nz * fz ? w : m), edge = shop ? 3.4 : 1.1;
+  for (const w of walls) {
+    w.flat(d.metal, 0, w.l, 0.4, edge, 0, B); w.flat(d.metal, 0, w.l, edge, h, 0, A); w.flat(d.stone, 0, w.l, 0, 0.4, 0.02, col('#8b8a86'));
+    for (let u = 0.5; u < w.l; u += 1) { w.box(d.metal, u - 0.06, u + 0.06, 0.4, edge, 0, 0.03, ribB, false); w.box(d.metal, u - 0.06, u + 0.06, edge, h, 0, 0.03, rib, false); }
+    w.moulding(d.metal, [[0, h - 0.3], [0.12, h - 0.3], [0.12, h + 0.08], [-0.3, h + 0.08]], shop ? B : TIN);
+    if (shop || w.l < 15) continue;
+    for (let u = 6; u < w.l - 4; u += 11) { // roller gates and a strip of windows
+      w.box(d.metal, u - 2.1, u + 2.1, 0, 4.3, 0, 0.1, DARK); w.flat(d.metal, u - 1.95, u + 1.95, 0.05, 4.15, 0.11, col('#c9cdd0'));
+      for (let y = 0.5; y < 4.1; y += 0.45) w.flat(d.metal, u - 1.95, u + 1.95, y, y + 0.05, 0.115, TIN);
+      const sd = Math.floor(rnd() * 1000) / 1000; if (h > 6) { w.box(d.metal, u - 1.8, u + 1.8, 5.1, 6.1, 0, 0.05, DARK); w.flat(d.glass, u - 1.7, u + 1.7, 5.2, 6, 0.06, WHITE, [[0, 0, sd, 0], [1, 0, sd, 0], [1, 1, sd, 0], [0, 1, sd, 0]]); }
+    }
+  }
+  cap(d.stone, walls.map(w => [w.ax, w.az]), h, col('#a3a5a5'));
+  const word = (w, c, y, sw, name, o) => { const id = SIGNS.indexOf(name), v0 = 1 - (Math.floor(id / 2) + 1) / ROWS, q0 = (id % 2) / 2, sh = sw / 4; d.sign.quad([w.at(c - sw / 2, y, o), w.at(c + sw / 2, y, o), w.at(c + sw / 2, y + sh, o), w.at(c - sw / 2, y + sh, o)], [w.nx, 0, w.nz], WHITE, [[q0, v0], [q0 + 0.5, v0], [q0 + 0.5, v0 + 1 / ROWS], [q0, v0 + 1 / ROWS]]); };
+  if (!shop) return;
+  // Entrance block standing out of the front, glass below, the name above.
+  const c = main.l / 2, a = c - 13, e = c + 13, o = 3.5, H = h + 1.6;
+  main.box(d.metal, a, e, 4.2, H, 0, o, B); main.box(d.metal, a - 0.1, e + 0.1, H, H + 0.12, 0, o + 0.1, TIN);
+  for (let i = 0; i < 13; i++) { const u = a + 2 * i, sd = Math.floor(rnd() * 1000) / 1000; main.flat(d.glass, u, u + 2, 0.1, 4.2, o - 0.3, WHITE, [[0, 0, sd, 1], [1, 0, sd, 1], [1, 1, sd, 1], [0, 1, sd, 1]]); main.box(d.metal, u - 0.05, u + 0.05, 0, 4.2, o - 0.3, o - 0.2, DARK); }
+  for (const u of [a, e - 0.5]) main.box(d.metal, u, u + 0.5, 0, 4.2, 0, o, B);
+  word(main, c, 5, 20, spec.sign, o + 0.06);
+  for (const w of walls) if (w !== main && w.l > 30) word(w, w.l / 2, h - 4.4, 14, spec.sign, 0.08);
 }
 
 /** Food hall pavilion after photos of the real one: dark mirror glass from ground to roof, thin black joints, a railing on the roof. */
